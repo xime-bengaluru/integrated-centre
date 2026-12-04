@@ -20,8 +20,8 @@
     padding:calc(env(safe-area-inset-top,0px) + 22px) clamp(18px,4vw,52px) calc(env(safe-area-inset-bottom,0px) + 60px);}
   .frame{max-width:1120px;margin:0 auto}
   .top{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding-bottom:16px;flex-wrap:wrap}
-  .wm{font-family:var(--serif);font-weight:600;letter-spacing:.28em;font-size:24px;color:var(--navy)}
-  .wm b{color:#e91f27}
+  .wm{display:inline-flex;align-items:center;vertical-align:middle}
+  .wm img{height:28px;width:auto;display:block}
   .kicker{font-family:var(--mono);text-transform:uppercase;letter-spacing:.2em;font-size:11px;color:var(--gold-deep);margin-left:12px}
   .who{font-family:var(--mono);font-size:12.5px;color:var(--ink-soft)}
   .who a{color:var(--gold-deep);text-decoration:none;margin-left:10px}
@@ -69,7 +69,8 @@
   /* sign-in overlay */
   .gate{position:fixed;inset:0;background:var(--navy);display:flex;align-items:center;justify-content:center;z-index:100;padding:24px}
   .gate .box{background:#fff;border-radius:18px;padding:40px 34px;max-width:420px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)}
-  .gate .wm{font-size:30px;display:block;margin-bottom:6px}
+  .gate .wm{display:flex;justify-content:center;margin-bottom:12px}
+  .gate .wm img{height:44px}
   .gate p{color:var(--ink-soft);font-size:15px;margin:10px 0 22px}
   .gbtn{font-family:var(--sans);font-weight:600;font-size:16px;border:1px solid #ddd3bf;background:#fff;border-radius:11px;padding:12px 22px;cursor:pointer;display:inline-flex;align-items:center;gap:10px}
   .hidden{display:none}
@@ -78,7 +79,7 @@
 <body>
 <div class="gate" id="gate">
   <div class="box">
-    <span class="wm">X<b>I</b>ME</span>
+    <span class="wm"><img src="/assets/logo/XIME_LOGO.svg" alt="XIME"></span>
     <div class="kicker" style="margin:0">Case &amp; Simulation Requests</div>
     <p id="gateMsg">Sign in with your XIME Google account to place a request.</p>
     <button class="gbtn" id="signin">Continue with Google</button>
@@ -87,7 +88,7 @@
 
 <div class="frame hidden" id="app">
   <div class="top">
-    <div><span class="wm">X<b>I</b>ME</span><span class="kicker">X-Hub · Learning Resources</span></div>
+    <div><a class="wm" href="/v2/" title="Back to X-Hub"><img src="/assets/logo/XIME_LOGO.svg" alt="XIME"></a><span class="kicker">X-Hub · Learning Resources</span></div>
     <div class="who"><span id="whoName"></span><a href="#" id="signout">sign out</a></div>
   </div>
 
