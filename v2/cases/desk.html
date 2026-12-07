@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cases desk · X-Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --navy:#0D1F35; --gold:#C9A84C; --gold-deep:#9c7f2e; --parchment:#FAF8F3;
+    --ink:#233043; --ink-soft:#5f6a7d; --line:#e9e0cf;
+    --green:#2f9e5f; --amber:#c98a2e; --red:#c0492f;
+    --blush:#F7E6E2; --sand:#F3EAD5; --sky:#E3EBF3; --sage:#E4EEE6;
+    --serif:'Cormorant Garamond',Georgia,serif; --sans:'DM Sans',system-ui,sans-serif; --mono:'DM Mono',monospace;
+  }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{font-family:var(--sans);color:var(--ink);background:var(--parchment);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;
+    padding:calc(env(safe-area-inset-top,0px) + 22px) clamp(18px,4vw,52px) calc(env(safe-area-inset-bottom,0px) + 60px)}
+  .frame{max-width:1120px;margin:0 auto}
+  .hidden{display:none!important}
+  a{color:inherit}
+  button{font:inherit;cursor:pointer}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line);padding-bottom:16px;flex-wrap:wrap}
+  .wm{display:inline-flex;align-items:center;gap:14px;text-decoration:none}
+  .wm img{height:28px;width:auto;display:block}
+  .wm span{font-family:var(--serif);font-size:22px;color:var(--ink-soft)}
+  .who{font-size:16px;color:var(--ink-soft);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .role{font-size:15px;font-weight:600;padding:4px 12px;border-radius:100px;background:var(--sand);color:var(--ink)}
+  .who a{color:var(--ink-soft)}
+  h1{font-family:var(--serif);font-weight:400;font-size:clamp(34px,4.4vw,48px);line-height:1.1;margin:24px 0 6px}
+  .sub{font-size:18px;color:var(--ink-soft);margin:0 0 22px;max-width:70ch}
+
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 24px;font-size:16px}
+  .flow span{padding:6px 14px;border-radius:100px;background:#fff;border:1px solid var(--line)}
+  .flow span.me{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .flow i{font-style:normal;color:var(--gold-deep)}
+
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 22px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+  .stat b{display:block;font-family:var(--sans);font-size:30px;font-weight:600;line-height:1.2;font-variant-numeric:lining-nums tabular-nums}
+  .stat span{font-size:16px;color:var(--ink-soft)}
+
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;background:#f1ebdd;padding:6px;border-radius:100px;margin:0 0 20px;width:fit-content;max-width:100%}
+  .tabs button{border:0;background:transparent;color:var(--ink-soft);padding:9px 18px;border-radius:100px;font-size:16px;font-weight:600}
+  .tabs button[aria-pressed="true"]{background:var(--gold);color:#20160a}
+  .tabs em{font-style:normal;font-weight:500;opacity:.8;margin-left:4px}
+  .search{width:100%;max-width:420px;padding:11px 16px;border-radius:100px;border:1px solid #ddd3bf;background:#fff;font-size:16px;margin:0 0 18px}
+
+  .list{display:flex;flex-direction:column;gap:14px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 22px;box-shadow:0 2px 4px rgba(31,42,61,.04),0 10px 26px rgba(31,42,61,.06)}
+  .head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .head h3{margin:0;font-family:var(--serif);font-size:26px;font-weight:500;line-height:1.15}
+  .tag{display:inline-block;font-size:15px;font-weight:600;padding:3px 10px;border-radius:100px;margin-right:6px}
+  .t-h{background:var(--sky)} .t-n{background:var(--sage)} .t-f{background:var(--sand)}
+  .st{font-size:15px;font-weight:600;padding:5px 12px;border-radius:100px;white-space:nowrap}
+  .s-wait{background:var(--sand)} .s-fin{background:var(--sky)} .s-ok{background:var(--sage)} .s-no{background:var(--blush)}
+  .meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 20px;margin:16px 0 0}
+  .meta div small{display:block;font-size:15px;color:var(--ink-soft)}
+  .meta div b{font-weight:600;font-size:16px}
+  .flags{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+  .flag{font-size:15px;padding:4px 10px;border-radius:100px;background:rgba(201,138,46,.14);color:#7a5214}
+  .note{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--parchment);border:1px solid var(--line);font-size:16px}
+  .note small{display:block;font-size:15px;color:var(--ink-soft);margin-bottom:2px}
+  .hist{margin:14px 0 0;padding:0;list-style:none;border-left:2px solid var(--line)}
+  .hist li{margin:0 0 6px;padding-left:14px;font-size:15.5px;color:var(--ink-soft);position:relative}
+  .hist li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--gold)}
+  .hist b{color:var(--ink);font-weight:600}
+  .act{margin:16px 0 0;padding:16px 0 0;border-top:1px solid var(--line);display:grid;gap:12px}
+  .act label{font-size:16px;font-weight:600}
+  .act input,.act textarea{width:100%;font-family:var(--sans);font-size:16px;color:var(--ink);background:#fdfcf9;border:1px solid #ddd3bf;border-radius:10px;padding:10px 12px}
+  .act textarea{min-height:70px;resize:vertical}
+  .row2{display:grid;grid-template-columns:220px 1fr;gap:12px}
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  .btn{border:0;border-radius:11px;padding:11px 20px;font-size:16px;font-weight:600}
+  .btn.go{background:var(--navy);color:#fff} .btn.ok{background:var(--green);color:#fff} .btn.no{background:#fff;border:1px solid #d9b3a8;color:#8a2f1d}
+  .btn:disabled{opacity:.5;cursor:progress}
+  .err{color:#a3321c;font-size:16px}
+  .empty{padding:26px;border-radius:16px;background:#fff;border:1px dashed #d8cdb6;color:var(--ink-soft);font-size:17px}
+  .spend{font-size:16px;color:var(--ink-soft);margin:12px 0 0}
+  .spend b{color:var(--ink)}
+
+  .gate{position:fixed;inset:0;background:var(--navy);display:flex;align-items:center;justify-content:center;z-index:100;padding:24px}
+  .gate .box{background:#fff;border-radius:18px;padding:40px 34px;max-width:440px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+  .gate img{height:44px;margin:0 auto 14px;display:block}
+  .gate h2{font-family:var(--serif);font-weight:500;font-size:30px;margin:0 0 6px}
+  .gate p{color:var(--ink-soft);font-size:16px;margin:8px 0 22px}
+  .gbtn{font-weight:600;font-size:16px;border:1px solid #ddd3bf;background:#fff;border-radius:11px;padding:12px 22px}
+  @media (max-width:760px){.meta{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr}.row2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <div class="box">
+    <img src="/assets/logo/XIME_LOGO.svg" alt="XIME">
+    <h2>Cases desk</h2>
+    <p id="gateMsg">For the Library and the final approver. Sign in with your XIME Google account.</p>
+    <button class="gbtn" id="signin" type="button">Continue with Google</button>
+  </div>
+</div>
+
+<div class="frame hidden" id="app">
+  <div class="top">
+    <a class="wm" href="/v2/" title="Back to X-Hub"><img src="/assets/logo/XIME_LOGO.svg" alt="XIME"><span>Cases desk</span></a>
+    <div class="who"><span class="role" id="roleChip"></span><span id="whoName"></span><a href="/v2/cases/">Request form</a><a href="#" id="signout">Sign out</a></div>
+  </div>
+
+  <h1 id="h1">Case and simulation requests</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="flow" aria-label="How a request moves">
+    <span id="f1">Faculty request</span><i>→</i><span id="f2">Library checks</span><i>→</i><span id="f3">Final approval</span><i>→</i><span id="f4">Library orders</span>
+  </div>
+
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs" role="group" aria-label="Show"></div>
+  <input class="search" id="q" type="search" placeholder="Search by title, faculty or subject" aria-label="Search requests">
+  <div class="list" id="list"><div class="empty">Loading requests.</div></div>
+</div>
+
+<script>
+{
+const SUPABASE_URL = 'https://qcufrukhfcmyfvwwoqjo.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdWZydWtoZmNteWZ2d3dvcWpvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxMjI0MTEsImV4cCI6MjA5MDY5ODQxMX0.sswZ6e-mCvHznWmu8p7fm0AbRrlaRfM0jvpA2ppNlWI';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const money = n => '$' + (Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const day = d => d ? new Date(String(d).length<=10 ? d+'T00:00:00' : d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '';
+const when = d => new Date(d).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+
+let ROLE = null, REQ = [], TAB = null;
+
+const TABS = [
+  {k:'check',  label:'To check',          st:['submitted','under_review']},
+  {k:'approve',label:'Awaiting approval', st:['library_checked']},
+  {k:'order',  label:'To order',          st:['approved']},
+  {k:'done',   label:'Done',              st:['ordered','declined','returned']},
+  {k:'doc',    label:'Free or own cases', st:['documented']}
+];
+const ST = {
+  submitted:['With the Library','s-wait'], under_review:['With the Library, policy flags','s-wait'],
+  library_checked:['Awaiting final approval','s-fin'], approved:['Approved, to order','s-ok'],
+  ordered:['Ordered','s-ok'], declined:['Declined','s-no'], returned:['Returned to faculty','s-no'], documented:['Documented','s-ok']
+};
+const ACT = { submitted:'Requested', documented:'Documented', check:'Checked by the Library', 'return':'Returned to faculty', approve:'Approved', decline:'Declined', order:'Ordered' };
+const FLAG = { late:'Less than a week before the session', over_cap:'Over the per-subject limit', ratio_breach:'Below the 2.5:1 Harvard ratio', over_price:'Simulation over the price cap', non_harvard:'Non-Harvard' };
+
+function qty(r){ return Math.max(Number(r.copies)||Number(r.students)||1, 1); }
+function unit(r){ return r.confirmed_price_usd!=null ? Number(r.confirmed_price_usd) : Number(r.price_usd)||0; }
+function total(r){ return unit(r) * qty(r); }
+function leadDays(r){ if(!r.session_date) return null; return Math.round((new Date(r.session_date+'T00:00:00') - new Date(new Date().toDateString()))/864e5); }
+
+async function init(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ $('gate').classList.remove('hidden'); return; }
+  $('whoName').textContent = session.user.user_metadata?.full_name || session.user.email;
+  await load(true);
+}
+$('signin').onclick = async () => {
+  $('gateMsg').textContent = 'Opening Google sign-in…';
+  await sb.auth.signInWithOAuth({ provider:'google', options:{ queryParams:{ hd:'xime.org', prompt:'select_account' }, redirectTo: location.origin + location.pathname } });
+};
+$('signout').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+
+async function load(first){
+  const { data, error } = await sb.rpc('cs_desk_queue');
+  if(error || !data || !data.ok){
+    $('gate').classList.remove('hidden'); $('app').classList.add('hidden');
+    $('gateMsg').textContent = 'This desk is for the Library and the final approver. Your account does not have access. Faculty raise requests on the request form.';
+    $('signin').textContent = 'Go to the request form'; $('signin').onclick = () => { location.href = '/v2/cases/'; };
+    return;
+  }
+  ROLE = data.role; REQ = data.requests || [];
+  $('gate').classList.add('hidden'); $('app').classList.remove('hidden');
+  if(first){
+    TAB = ROLE === 'approver' ? 'approve' : 'check';
+    $('roleChip').textContent = {library:'Library', approver:'Final approver', admin:'Administrator'}[ROLE];
+    $('sub').textContent = ROLE === 'approver'
+      ? 'Requests the Library has checked against the case policy come to you for final approval. Approve or decline each one; the Library orders only what you approve.'
+      : ROLE === 'library'
+        ? 'Check each request against the case policy and confirm the price, then send it for final approval. Order once it is approved, and record the order reference.'
+        : 'All steps of the case and simulation flow, for oversight.';
+    if(ROLE === 'library'){ $('f2').classList.add('me'); $('f4').classList.add('me'); }
+    if(ROLE === 'approver'){ $('f3').classList.add('me'); }
+    $('q').addEventListener('input', render);
+  }
+  render();
+}
+
+function inTab(r, t){ return TABS.find(x => x.k === t).st.indexOf(r.status) >= 0; }
+
+function render(){
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  TABS.forEach(t => {
+    const n = REQ.filter(r => inTab(r, t.k)).length;
+    const b = document.createElement('button'); b.type = 'button';
+    b.setAttribute('aria-pressed', t.k === TAB ? 'true' : 'false');
+    b.innerHTML = esc(t.label) + '<em>' + n + '</em>';
+    b.onclick = () => { TAB = t.k; render(); };
+    tabs.appendChild(b);
+  });
+
+  const waitLib = REQ.filter(r => inTab(r,'check')), waitFin = REQ.filter(r => inTab(r,'approve')), toOrder = REQ.filter(r => inTab(r,'order'));
+  const sum = a => a.reduce((s, r) => s + total(r), 0);
+  const stats = ROLE === 'approver'
+    ? [[waitFin.length, 'waiting for your approval'], [money(sum(waitFin)), 'value of those requests'], [REQ.filter(r => r.status==='approved' || r.status==='ordered').length, 'approved or ordered so far']]
+    : [[waitLib.length, 'to check'], [waitFin.length, 'with the final approver'], [toOrder.length, 'approved, to order']];
+  $('stats').innerHTML = stats.map(s => '<div class="stat"><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></div>').join('');
+
+  const q = $('q').value.trim().toLowerCase();
+  const list = REQ.filter(r => inTab(r, TAB)).filter(r => !q || [r.title, r.faculty_name, r.faculty_email, r.subject, r.product_no].join(' ').toLowerCase().indexOf(q) >= 0);
+  $('list').innerHTML = list.length ? list.map(card).join('') : '<div class="empty">Nothing here right now.</div>';
+  list.forEach(r => wire(r));
+}
+
+function card(r){
+  const src = r.source === 'harvard' ? '<span class="tag t-h">Harvard</span>' : r.source === 'non_harvard' ? '<span class="tag t-n">Non-Harvard</span>' : '<span class="tag t-f">Free or own</span>';
+  const kind = '<span class="tag t-f">' + (r.resource_type === 'simulation' ? 'Simulation' : r.resource_type === 'article' ? 'Article' : 'Case') + '</span>';
+  const st = ST[r.status] || [r.status, 's-wait'];
+  const ld = leadDays(r);
+  const flags = Object.keys(FLAG).filter(k => r.flags && r.flags[k] === true && !(k === 'non_harvard' && r.source !== 'non_harvard'));
+  const priced = r.source !== 'non_hbi';
+  let h = '<article class="card" id="c-' + r.id + '">';
+  h += '<div class="head"><div>' + src + kind + '<h3>' + esc(r.title || 'Untitled') + '</h3></div><span class="st ' + st[1] + '">' + esc(st[0]) + '</span></div>';
+  h += '<div class="meta">';
+  h += '<div><small>Faculty</small><b>' + esc(r.faculty_name || r.faculty_email) + '</b></div>';
+  h += '<div><small>Course</small><b>' + esc([r.subject, r.programme, r.term ? 'Term ' + r.term : ''].filter(Boolean).join(' · ')) + '</b></div>';
+  h += '<div><small>Campus</small><b>' + esc(r.campus || '') + '</b></div>';
+  h += '<div><small>Session</small><b>' + esc(day(r.session_date)) + (ld != null ? ' (' + (ld < 0 ? 'passed' : ld + ' days away') + ')' : '') + '</b></div>';
+  if(priced){
+    h += '<div><small>Price each</small><b>' + money(unit(r)) + (r.confirmed_price_usd != null && Number(r.confirmed_price_usd) !== Number(r.price_usd) ? ' (asked ' + money(r.price_usd) + ')' : '') + '</b></div>';
+    h += '<div><small>Copies</small><b>' + qty(r) + '</b></div>';
+    h += '<div><small>Total</small><b>' + money(total(r)) + '</b></div>';
+    h += '<div><small>Product no.</small><b>' + esc(r.product_no || '-') + '</b></div>';
+  } else {
+    h += '<div><small>Author</small><b>' + esc(r.author || '-') + '</b></div>';
+    h += '<div><small>Teaching note</small><b>' + (r.teaching_note ? 'Enclosed' : 'Not enclosed') + '</b></div>';
+    h += '<div><small>Learning outcomes</small><b>' + (r.learning_outcomes ? 'Enclosed' : 'Not enclosed') + '</b></div>';
+    h += '<div><small>On Digii</small><b>' + (r.digii_uploaded ? 'Yes' : 'No') + '</b></div>';
+  }
+  h += '</div>';
+  if(flags.length) h += '<div class="flags">' + flags.map(k => '<span class="flag">' + esc(FLAG[k]) + '</span>').join('') + '</div>';
+  if(r.justification) h += '<div class="note"><small>Faculty justification</small>' + esc(r.justification) + '</div>';
+  if(r.library_note) h += '<div class="note"><small>Library note</small>' + esc(r.library_note) + '</div>';
+  if(r.approval_note) h += '<div class="note"><small>Approver note</small>' + esc(r.approval_note) + '</div>';
+  if(r.hbi_confirmation) h += '<div class="note"><small>Order reference</small>' + esc(r.hbi_confirmation) + '</div>';
+  if(priced && (ROLE === 'approver' || ROLE === 'admin') && r.status === 'library_checked')
+    h += '<p class="spend">Already approved for ' + esc(r.subject) + ', Term ' + esc(r.term) + ': <b>' + money(r.spend_subject) + '</b>. This request adds <b>' + money(total(r)) + '</b>.</p>';
+  const ev = r.events || [];
+  if(ev.length) h += '<ul class="hist">' + ev.map(e => '<li><b>' + esc(ACT[e.action] || e.action) + '</b> by ' + esc(e.by || '') + ', ' + esc(when(e.at)) + (e.note ? '. ' + esc(e.note) : '') + '</li>').join('') + '</ul>';
+  h += actions(r);
+  h += '</article>';
+  return h;
+}
+
+function actions(r){
+  const lib = ROLE === 'library' || ROLE === 'admin', fin = ROLE === 'approver' || ROLE === 'admin';
+  const id = r.id;
+  if(lib && (r.status === 'submitted' || r.status === 'under_review')){
+    return '<div class="act"><div class="row2"><div><label for="p-' + id + '">Confirmed price each (USD)</label><input id="p-' + id + '" type="number" step="0.01" min="0" value="' + esc(r.price_usd != null ? r.price_usd : '') + '"></div>'
+      + '<div><label for="n-' + id + '">Note for the approver</label><textarea id="n-' + id + '" placeholder="Policy checked, availability, anything the approver should know"></textarea></div></div>'
+      + '<div class="btns"><button class="btn go" data-a="check" data-id="' + id + '">Checked, send for approval</button><button class="btn no" data-a="return" data-id="' + id + '">Return to faculty</button></div><div class="err" id="e-' + id + '"></div></div>';
+  }
+  if(fin && r.status === 'library_checked'){
+    return '<div class="act"><div><label for="n-' + id + '">Note (needed to decline)</label><textarea id="n-' + id + '"></textarea></div>'
+      + '<div class="btns"><button class="btn ok" data-a="approve" data-id="' + id + '">Approve</button><button class="btn no" data-a="decline" data-id="' + id + '">Decline</button>'
+      + (lib ? '<button class="btn no" data-a="return" data-id="' + id + '">Return to faculty</button>' : '') + '</div><div class="err" id="e-' + id + '"></div></div>';
+  }
+  if(lib && r.status === 'library_checked'){
+    return '<div class="act"><div><label for="n-' + id + '">Note (needed to return)</label><textarea id="n-' + id + '"></textarea></div><div class="btns"><button class="btn no" data-a="return" data-id="' + id + '">Return to faculty</button></div><div class="err" id="e-' + id + '"></div></div>';
+  }
+  if(lib && r.status === 'approved'){
+    return '<div class="act"><div><label for="h-' + id + '">Order reference (HBP or publisher)</label><input id="h-' + id + '" placeholder="Order or confirmation number"></div>'
+      + '<div class="btns"><button class="btn go" data-a="order" data-id="' + id + '">Mark as ordered</button></div><div class="err" id="e-' + id + '"></div></div>';
+  }
+  return '';
+}
+
+function wire(r){
+  document.querySelectorAll('#c-' + r.id + ' [data-a]').forEach(b => {
+    b.onclick = async () => {
+      const a = b.dataset.a, id = r.id;
+      const note = $('n-' + id) ? $('n-' + id).value.trim() : null;
+      const price = $('p-' + id) && $('p-' + id).value !== '' ? Number($('p-' + id).value) : null;
+      const hbi = $('h-' + id) ? $('h-' + id).value.trim() : null;
+      const err = $('e-' + id); err.textContent = '';
+      if((a === 'decline' || a === 'return') && !note){ err.textContent = 'Add a note saying why.'; $('n-' + id).focus(); return; }
+      if(a === 'order' && !hbi){ err.textContent = 'Add the order reference.'; $('h-' + id).focus(); return; }
+      document.querySelectorAll('#c-' + id + ' [data-a]').forEach(x => x.disabled = true);
+      const { error } = await sb.rpc('cs_desk_action', { p_id:id, p_action:a, p_note:note || null, p_price:price, p_hbi:hbi || null });
+      if(error){ err.textContent = 'Could not save: ' + error.message; document.querySelectorAll('#c-' + id + ' [data-a]').forEach(x => x.disabled = false); return; }
+      await load(false);
+    };
+  });
+}
+
+init();
+}
+</script>
+</body>
+</html>

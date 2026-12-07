@@ -144,7 +144,7 @@
       <div class="field"><label>Session date (when it will be used)</label><input id="session" type="date"></div>
       <div class="field" id="justWrap" style="display:none">
         <label>Justification</label>
-        <textarea id="just" placeholder="Explain the exception so the Library and Area Head can review."></textarea>
+        <textarea id="just" placeholder="Explain the exception so the Library and the final approver can review it."></textarea>
         <div class="hint" id="justHint"></div>
       </div>
     </div>
@@ -187,7 +187,7 @@
 const SUPABASE_URL = 'https://qcufrukhfcmyfvwwoqjo.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdWZydWtoZmNteWZ2d3dvcWpvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxMjI0MTEsImV4cCI6MjA5MDY5ODQxMX0.sswZ6e-mCvHznWmu8p7fm0AbRrlaRfM0jvpA2ppNlWI';
 const LIBRARY_EMAIL = 'library@xime.org';
-const CC_EMAIL = 'raju@xime.org';
+const STATUS_LABEL = { submitted:'With the Library', under_review:'With the Library', library_checked:'Awaiting final approval', approved:'Approved', ordered:'Ordered', declined:'Declined', returned:'Returned to you', documented:'Documented' };
 // =================================
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -290,7 +290,7 @@ function renderLedger(rows){
   if(!rows.length){ list.innerHTML='<div class="lrow" style="color:var(--ink-soft)">Nothing ordered yet for this subject and term.</div>'; return; }
   list.innerHTML = rows.map(x=>{
     const tag = x.resource_type==='simulation' ? '<span class="ltag tag-h">Sim</span>' : (x.source==='harvard'?'<span class="ltag tag-h">Harvard</span>':(x.source==='non_hbi'?'<span class="ltag tag-n">Free or own</span>':'<span class="ltag tag-n">Non-Harvard</span>'));
-    return '<div class="lrow">'+tag+'<span class="lt">'+(x.title||'Untitled')+'</span><span class="lstat">'+x.status+'</span><span class="lp">$'+(Number(x.price_usd)||0).toFixed(2)+'</span></div>';
+    return '<div class="lrow">'+tag+'<span class="lt">'+(x.title||'Untitled')+'</span><span class="lstat">'+(STATUS_LABEL[x.status]||x.status)+'</span><span class="lp">$'+(Number(x.price_usd)||0).toFixed(2)+'</span></div>';
   }).join('');
 }
 
@@ -367,8 +367,8 @@ async function submitReq(){
   const review = data && data.status==='under_review';
   const body = mailBody(p, data.id);
   const subj = isFree ? ('Case Study Documentation (Non-HBI) — '+p.subject+' ('+p.faculty_name+')') : ('HBI '+(type==='simulation'?'Simulation':'Case')+' Request — '+p.subject+' ('+p.faculty_name+')');
-  const href = 'mailto:'+encodeURIComponent(LIBRARY_EMAIL)+'?cc='+encodeURIComponent(CC_EMAIL)
-    +'&subject='+encodeURIComponent(subj)
+  const href = 'mailto:'+encodeURIComponent(LIBRARY_EMAIL)
+    +'?subject='+encodeURIComponent(subj)
     +'&body='+encodeURIComponent(body);
   if(isFree){
     showSummary('ok','Recorded for documentation','Logged on X-Hub as a free or self-developed case. Send the email below with the case, teaching note and learning outcomes attached, and enter the details on Digii under Create Session.',
@@ -376,7 +376,7 @@ async function submitReq(){
     window.location.href = href; refreshCounts(); return;
   }
   showSummary(review?'review':'ok', review?'Logged and flagged for review':'Logged on X-Hub',
-    (review?'Recorded with your justification and routed to the Library and Area Head. ':'Recorded and ready for the Library. ')
+    (review?'Recorded with your justification and routed to the Library. ':'Recorded and routed to the Library. ')+'The Library checks it, Finance gives the final approval, and the Library then orders it. '
     +'Send the email below to complete the order, and log it on Digii (Create Session description).',
     $('title').value.trim()+(p.author?' · By: '+p.author:'')+(p.product_no?' · Product #: '+p.product_no:''), href);
   window.location.href = href;
