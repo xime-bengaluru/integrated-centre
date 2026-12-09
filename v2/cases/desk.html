@@ -60,6 +60,7 @@
   .meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 20px;margin:16px 0 0}
   .meta div small{display:block;font-size:15px;color:var(--ink-soft)}
   .meta div b{font-weight:600;font-size:16px}
+  .exc{margin:14px 0 0;padding:10px 14px;border-radius:12px;background:rgba(192,73,47,.10);color:#8a2f1d;font-weight:600;font-size:16px}
   .flags{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
   .flag{font-size:15px;padding:4px 10px;border-radius:100px;background:rgba(201,138,46,.14);color:#7a5214}
   .note{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--parchment);border:1px solid var(--line);font-size:16px}
@@ -111,7 +112,7 @@
   <p class="sub" id="sub"></p>
 
   <div class="flow" aria-label="How a request moves">
-    <span id="f1">Faculty request</span><i>→</i><span id="f2">Library checks</span><i>→</i><span id="f3">Final approval</span><i>→</i><span id="f4">Library orders</span>
+    <span id="f1">Faculty request</span><i>→</i><span id="f2">Library approves within policy</span><i>→</i><span id="f3">Exceptions: Dr Raju approves</span><i>→</i><span id="f4">Library orders</span>
   </div>
 
   <div class="stats" id="stats"></div>
@@ -134,18 +135,18 @@ const when = d => new Date(d).toLocaleString('en-IN',{day:'numeric',month:'short
 let ROLE = null, REQ = [], TAB = null;
 
 const TABS = [
-  {k:'check',  label:'To check',          st:['submitted','under_review']},
-  {k:'approve',label:'Awaiting approval', st:['library_checked']},
+  {k:'check',  label:'To review',         st:['submitted','under_review']},
+  {k:'approve',label:'Exceptions with Dr Raju', st:['library_checked']},
   {k:'order',  label:'To order',          st:['approved']},
   {k:'done',   label:'Done',              st:['ordered','declined','returned']},
   {k:'doc',    label:'Free or own cases', st:['documented']}
 ];
 const ST = {
-  submitted:['With the Library','s-wait'], under_review:['With the Library, policy flags','s-wait'],
-  library_checked:['Awaiting final approval','s-fin'], approved:['Approved, to order','s-ok'],
+  submitted:['With the Library','s-wait'], under_review:['Exception, with the Library','s-wait'],
+  library_checked:['Exception, with Dr Raju','s-fin'], approved:['Approved, to order','s-ok'],
   ordered:['Ordered','s-ok'], declined:['Declined','s-no'], returned:['Returned to faculty','s-no'], documented:['Documented','s-ok']
 };
-const ACT = { submitted:'Requested', documented:'Documented', check:'Checked by the Library', 'return':'Returned to faculty', approve:'Approved', decline:'Declined', order:'Ordered' };
+const ACT = { submitted:'Requested', documented:'Documented', check:'Sent to Dr Raju by the Library', 'return':'Returned to faculty', approve:'Approved', decline:'Declined', order:'Ordered' };
 const FLAG = { late:'Less than a week before the session', over_cap:'Over the per-subject limit', ratio_breach:'Below the 2.5:1 Harvard ratio', over_price:'Simulation over the price cap', non_harvard:'Non-Harvard' };
 
 function qty(r){ return Math.max(Number(r.copies)||Number(r.students)||1, 1); }
@@ -179,9 +180,9 @@ async function load(first){
     TAB = ROLE === 'approver' ? 'approve' : 'check';
     $('roleChip').textContent = {library:'Library', approver:'Final approver', admin:'Administrator'}[ROLE];
     $('sub').textContent = ROLE === 'approver'
-      ? 'Requests the Library has checked against the case policy come to you for final approval. Approve or decline each one; the Library orders only what you approve.'
+      ? 'The Library approves requests within the case policy. Only exceptions come to you: late requests, requests over the subject limit or below the 2.5:1 Harvard ratio, and simulations over the price cap. Approve or decline each one with the faculty justification in view.'
       : ROLE === 'library'
-        ? 'Check each request against the case policy and confirm the price, then send it for final approval. Order once it is approved, and record the order reference.'
+        ? 'Approve requests that are within the case policy. Exceptions to the policy are marked, and go to Dr Raju for approval. Order once a request is approved, and record the order reference.'
         : 'All steps of the case and simulation flow, for oversight.';
     if(ROLE === 'library'){ $('f2').classList.add('me'); $('f4').classList.add('me'); }
     if(ROLE === 'approver'){ $('f3').classList.add('me'); }
@@ -206,8 +207,8 @@ function render(){
   const waitLib = REQ.filter(r => inTab(r,'check')), waitFin = REQ.filter(r => inTab(r,'approve')), toOrder = REQ.filter(r => inTab(r,'order'));
   const sum = a => a.reduce((s, r) => s + total(r), 0);
   const stats = ROLE === 'approver'
-    ? [[waitFin.length, 'waiting for your approval'], [money(sum(waitFin)), 'value of those requests'], [REQ.filter(r => r.status==='approved' || r.status==='ordered').length, 'approved or ordered so far']]
-    : [[waitLib.length, 'to check'], [waitFin.length, 'with the final approver'], [toOrder.length, 'approved, to order']];
+    ? [[waitFin.length, 'exceptions waiting for you'], [money(sum(waitFin)), 'value of those requests'], [REQ.filter(r => r.status==='approved' || r.status==='ordered').length, 'approved or ordered so far']]
+    : [[waitLib.length, 'to review'], [waitFin.length, 'exceptions with Dr Raju'], [toOrder.length, 'approved, to order']];
   $('stats').innerHTML = stats.map(s => '<div class="stat"><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></div>').join('');
 
   const q = $('q').value.trim().toLowerCase();
@@ -242,6 +243,7 @@ function card(r){
     h += '<div><small>On Digii</small><b>' + (r.digii_uploaded ? 'Yes' : 'No') + '</b></div>';
   }
   h += '</div>';
+  if(r.exception && (r.status === 'submitted' || r.status === 'under_review')) h += '<div class="exc">Exception to the case policy: needs approval from Dr Raju</div>';
   if(flags.length) h += '<div class="flags">' + flags.map(k => '<span class="flag">' + esc(FLAG[k]) + '</span>').join('') + '</div>';
   if(r.justification) h += '<div class="note"><small>Faculty justification</small>' + esc(r.justification) + '</div>';
   if(r.library_note) h += '<div class="note"><small>Library note</small>' + esc(r.library_note) + '</div>';
@@ -260,9 +262,15 @@ function actions(r){
   const lib = ROLE === 'library' || ROLE === 'admin', fin = ROLE === 'approver' || ROLE === 'admin';
   const id = r.id;
   if(lib && (r.status === 'submitted' || r.status === 'under_review')){
-    return '<div class="act"><div class="row2"><div><label for="p-' + id + '">Confirmed price each (USD)</label><input id="p-' + id + '" type="number" step="0.01" min="0" value="' + esc(r.price_usd != null ? r.price_usd : '') + '"></div>'
-      + '<div><label for="n-' + id + '">Note for the approver</label><textarea id="n-' + id + '" placeholder="Policy checked, availability, anything the approver should know"></textarea></div></div>'
-      + '<div class="btns"><button class="btn go" data-a="check" data-id="' + id + '">Checked, send for approval</button><button class="btn no" data-a="return" data-id="' + id + '">Return to faculty</button></div><div class="err" id="e-' + id + '"></div></div>';
+    const priceIn = '<div><label for="p-' + id + '">Confirmed price each (USD)</label><input id="p-' + id + '" type="number" step="0.01" min="0" value="' + esc(r.price_usd != null ? r.price_usd : '') + '"></div>';
+    if(r.exception){
+      return '<div class="act"><div class="row2">' + priceIn
+        + '<div><label for="n-' + id + '">Note for Dr Raju</label><textarea id="n-' + id + '" placeholder="Your view on the exception and the faculty justification"></textarea></div></div>'
+        + '<div class="btns"><button class="btn go" data-a="check" data-id="' + id + '">Send to Dr Raju for approval</button><button class="btn no" data-a="return" data-id="' + id + '">Return to faculty</button></div><div class="err" id="e-' + id + '"></div></div>';
+    }
+    return '<div class="act"><div class="row2">' + priceIn
+      + '<div><label for="n-' + id + '">Note (optional)</label><textarea id="n-' + id + '" placeholder="Policy checked, availability"></textarea></div></div>'
+      + '<div class="btns"><button class="btn ok" data-a="approve" data-id="' + id + '">Approve</button><button class="btn no" data-a="return" data-id="' + id + '">Return to faculty</button><button class="btn no" data-a="check" data-id="' + id + '" style="border-color:#ddd3bf;color:var(--ink-soft)">Send to Dr Raju instead</button></div><div class="err" id="e-' + id + '"></div></div>';
   }
   if(fin && r.status === 'library_checked'){
     return '<div class="act"><div><label for="n-' + id + '">Note (needed to decline)</label><textarea id="n-' + id + '"></textarea></div>'

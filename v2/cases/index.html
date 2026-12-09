@@ -144,7 +144,7 @@
       <div class="field"><label>Session date (when it will be used)</label><input id="session" autocomplete="off" type="date"></div>
       <div class="field" id="justWrap" style="display:none">
         <label>Justification</label>
-        <textarea id="just" autocomplete="off" placeholder="Explain the exception so the Library and the final approver can review it."></textarea>
+        <textarea id="just" autocomplete="off" placeholder="Explain the exception. The Library reviews it and Dr Raju approves exceptions."></textarea>
         <div class="hint" id="justHint"></div>
       </div>
     </div>
@@ -187,7 +187,7 @@
 const SUPABASE_URL = 'https://qcufrukhfcmyfvwwoqjo.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdWZydWtoZmNteWZ2d3dvcWpvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxMjI0MTEsImV4cCI6MjA5MDY5ODQxMX0.sswZ6e-mCvHznWmu8p7fm0AbRrlaRfM0jvpA2ppNlWI';
 const LIBRARY_EMAIL = 'library@xime.org';
-const STATUS_LABEL = { submitted:'With the Library', under_review:'With the Library', library_checked:'Awaiting final approval', approved:'Approved', ordered:'Ordered', declined:'Declined', returned:'Returned to you', documented:'Documented' };
+const STATUS_LABEL = { submitted:'With the Library', under_review:'With the Library', library_checked:'With Dr Raju for approval', approved:'Approved', ordered:'Ordered', declined:'Declined', returned:'Returned to you', documented:'Documented' };
 // =================================
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -386,7 +386,7 @@ async function submitReq(){
     window.location.href = href; clearItem(); refreshCounts(); return;
   }
   showSummary(review?'review':'ok', review?'Logged and flagged for review':'Logged on X-Hub',
-    (review?'Recorded with your justification and routed to the Library. ':'Recorded and routed to the Library. ')+'The Library checks it, Finance gives the final approval, and the Library then orders it. '
+    (review?'Recorded with your justification and routed to the Library. ':'Recorded and routed to the Library. ')+(review?'As an exception to the case policy, it goes to Dr Raju for approval after the Library has reviewed it. ':'The Library approves it within the case policy and orders it. ')
     +'Send the email below to complete the order, and log it on Digii (Create Session description).',
     $('title').value.trim()+(p.author?' · By: '+p.author:'')+(p.product_no?' · Product #: '+p.product_no:''), href);
   window.location.href = href;
