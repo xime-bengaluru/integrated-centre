@@ -107,32 +107,32 @@
         <div><label>Programme</label><select id="prog"><option>PGDM</option><option>PGDM-BA</option></select></div>
         <div><label>Term</label><select id="term"><option>I</option><option>II</option><option>III</option><option>IV</option><option>V</option><option>VI</option></select></div>
       </div>
-      <div class="field"><label>Subject / Course</label><input id="subject" placeholder="e.g. Future Ready Manager"></div>
+      <div class="field"><label>Subject / Course</label><input id="subject" autocomplete="off" placeholder="e.g. Future Ready Manager"></div>
       <div class="field two">
         <div><label>Campus</label><select id="campus"><option>Bengaluru</option><option>Kochi</option><option>Chennai</option></select></div>
-        <div><label>Faculty</label><input id="faculty" placeholder="Your name"></div>
+        <div><label>Faculty</label><input id="faculty" autocomplete="off" placeholder="Your name"></div>
       </div>
       <div class="field two">
-        <div><label>Students in class</label><input id="students" type="number" value="60"></div>
-        <div><label>Copies required</label><input id="copies" type="number" value="8"></div>
+        <div><label>Students in class</label><input id="students" autocomplete="off" type="number" value="60"></div>
+        <div><label>Copies required</label><input id="copies" autocomplete="off" type="number" value="8"></div>
       </div>
-      <div class="field"><label id="titleLbl">Case title</label><input id="title" placeholder="Full title"></div>
+      <div class="field"><label id="titleLbl">Case title</label><input id="title" name="cs_item_title" autocomplete="off" spellcheck="true" placeholder="Full title"></div>
       <div class="field two">
-        <div><label>Author(s)</label><input id="author" placeholder="Authors"></div>
-        <div id="prodWrap"><label>HBI product #</label><input id="prodno" placeholder="e.g. 615013-PDF-ENG"></div>
+        <div><label>Author(s)</label><input id="author" autocomplete="off" placeholder="Authors"></div>
+        <div id="prodWrap"><label>HBI product #</label><input id="prodno" autocomplete="off" placeholder="e.g. 615013-PDF-ENG"></div>
       </div>
       <div class="field two">
-        <div id="priceWrap"><label>Price (USD)</label><input id="price" type="number" step="0.01" placeholder="0.00"></div>
+        <div id="priceWrap"><label>Price (USD)</label><input id="price" autocomplete="off" type="number" step="0.01" placeholder="0.00"></div>
         <div id="srcWrap"><label>Source</label><select id="source"><option value="harvard">Harvard, through HBI</option><option value="non_harvard">Non-Harvard, through HBI</option><option value="non_hbi">Free or self-developed, not through HBI</option></select></div>
       </div>
       <div class="field" id="pubWrap" style="display:none"><label>Non-Harvard publisher</label>
         <select id="pub"><option>Ivey</option><option>Darden</option><option>Kellogg</option><option>Stanford GSB</option><option>London Business School</option><option>INSEAD</option><option>ISB</option><option>IIM</option><option>NTU</option><option>Berkeley Haas</option><option>Columbia</option><option>ESMT</option><option>NACRA</option><option>Other</option></select></div>
       <div id="docWrap" style="display:none">
         <div class="field two">
-          <div><label>Source (journal, website, institution, or self-developed)</label><input id="srcUrl" placeholder="Name, and URL if online"></div>
-          <div><label>Year of publication</label><input id="yearPub" type="number" placeholder="e.g. 2024"></div>
+          <div><label>Source (journal, website, institution, or self-developed)</label><input id="srcUrl" autocomplete="off" placeholder="Name, and URL if online"></div>
+          <div><label>Year of publication</label><input id="yearPub" autocomplete="off" type="number" placeholder="e.g. 2024"></div>
         </div>
-        <div class="field"><label>Session or module in which it is used</label><input id="sessMod" placeholder="e.g. Module 3, Session 7"></div>
+        <div class="field"><label>Session or module in which it is used</label><input id="sessMod" autocomplete="off" placeholder="e.g. Module 3, Session 7"></div>
         <div class="field"><label>Enclosed with your email to the Library</label>
           <div class="hint" style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px">
             <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:14.5px"><input id="tnote" type="checkbox"> Teaching note</label>
@@ -141,10 +141,10 @@
           </div>
         </div>
       </div>
-      <div class="field"><label>Session date (when it will be used)</label><input id="session" type="date"></div>
+      <div class="field"><label>Session date (when it will be used)</label><input id="session" autocomplete="off" type="date"></div>
       <div class="field" id="justWrap" style="display:none">
         <label>Justification</label>
-        <textarea id="just" placeholder="Explain the exception so the Library and the final approver can review it."></textarea>
+        <textarea id="just" autocomplete="off" placeholder="Explain the exception so the Library and the final approver can review it."></textarea>
         <div class="hint" id="justHint"></div>
       </div>
     </div>
@@ -197,6 +197,15 @@ let POL = { case_cap:4, sim_cap:1, price_cap_usd:25, ratio_target:2.5, lead_min_
 let COUNTS = { total:0, harvard:0, non_harvard:0 };
 let ME = { email:'', name:'' };
 
+// ---- clean slate: no browser-restored values ----
+function clearItem(){
+  ['title','author','prodno','price','srcUrl','yearPub','sessMod','session','just'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
+  ['tnote','lout','digiiUp'].forEach(id=>{ const el=$(id); if(el) el.checked=false; });
+  if($('source')){ $('source').value='harvard'; $('source').dispatchEvent(new Event('change')); }
+  if($('just')) $('just').style.borderColor='';
+}
+window.addEventListener('pageshow', e=>{ if(e.persisted){ clearItem(); refreshCounts(); } });
+
 // ---- auth ----
 async function init(){
   const { data:{ session } } = await sb.auth.getSession();
@@ -206,9 +215,10 @@ async function init(){
   $('whoName').textContent = ME.name;
   $('faculty').value = ME.name;
   $('gate').classList.add('hidden'); $('app').classList.remove('hidden');
-  try{ const { data } = await sb.from('cs_policy').select('*').eq('id',1).maybeSingle(); if(data) POL = data; }catch(e){}
-  await refreshCounts();
+  try{ const { data } = await sb.from('cs_policy').select('*').eq('id',1).maybeSingle(); if(data && !Array.isArray(data)){ ['case_cap','sim_cap','price_cap_usd','ratio_target','lead_min_days','lead_ideal_days'].forEach(k=>{ const v=Number(data[k]); if(isFinite(v) && v>0) POL[k]=v; }); } }catch(e){}
   wire();
+  clearItem();
+  await refreshCounts();
 }
 $('signin').addEventListener('click', async ()=>{
   $('gateMsg').textContent = 'Opening Google sign-in…';
@@ -373,13 +383,14 @@ async function submitReq(){
   if(isFree){
     showSummary('ok','Recorded for documentation','Logged on X-Hub as a free or self-developed case. Send the email below with the case, teaching note and learning outcomes attached, and enter the details on Digii under Create Session.',
       $('title').value.trim()+(p.author?' · By: '+p.author:''), href);
-    window.location.href = href; refreshCounts(); return;
+    window.location.href = href; clearItem(); refreshCounts(); return;
   }
   showSummary(review?'review':'ok', review?'Logged and flagged for review':'Logged on X-Hub',
     (review?'Recorded with your justification and routed to the Library. ':'Recorded and routed to the Library. ')+'The Library checks it, Finance gives the final approval, and the Library then orders it. '
     +'Send the email below to complete the order, and log it on Digii (Create Session description).',
     $('title').value.trim()+(p.author?' · By: '+p.author:'')+(p.product_no?' · Product #: '+p.product_no:''), href);
   window.location.href = href;
+  clearItem();
   refreshCounts();
 }
 
