@@ -75,9 +75,33 @@
   function instScore(e) {
     var r = ruleByCode(e.code);
     if (!r) return 0;
-    if (e.ruled_points != null) return Number(e.ruled_points);  // panel set a final value at year-end
+    if (hasPanel(e)) return Number(e.ruled_points);             // Director/President panel value for this role
     if (r.points == null) return 0;                             // variable-range role, awaits a number
     return Number(r.points) / 2;                                // provisional: half the cap, pending approval
+  }
+
+  /* Panel values (v2_panel_values) are never trusted from the saved entries: pages strip any
+     ruled_points on load, then apply rows read from the panel table. A value only counts while
+     the entry still carries the role it was set against (ruled_code). */
+  function hasPanel(e) { return e && e.ruled_points != null && e.ruled_code === e.code; }
+  function applyPanel(state, rows) {
+    var I = (state && state.institution) || [];
+    var byId = {};
+    (rows || []).forEach(function (r) { byId[r.entry_id] = r; });
+    I.forEach(function (e) {
+      delete e.ruled_points; delete e.ruled_code; delete e.ruled_status; delete e.ruled_by; delete e.ruled_note;
+      var r = byId[e.id];
+      if (r) { e.ruled_points = Number(r.points); e.ruled_code = r.rule_code; e.ruled_status = r.status;
+               e.ruled_by = r.set_by_name || r.set_by; e.ruled_note = r.note || ""; }
+    });
+    return state;
+  }
+  function cleanEntries(state) {
+    var out = JSON.parse(JSON.stringify(state || {}));
+    (out.institution || []).forEach(function (e) {
+      delete e.ruled_points; delete e.ruled_code; delete e.ruled_status; delete e.ruled_by; delete e.ruled_note;
+    });
+    return out;
   }
 
   function compute(state) {
@@ -130,6 +154,7 @@
     init: init, pts: pts, ptsOr: ptsOr, ruleByCode: ruleByCode, rulesBy: rulesBy,
     isProvisional: isProvisional, authorShare: authorShare,
     teachScore: teachScore, resScore: resScore, revScore: revScore, instScore: instScore,
+    hasPanel: hasPanel, applyPanel: applyPanel, cleanEntries: cleanEntries,
     compute: compute
   };
 })(window);

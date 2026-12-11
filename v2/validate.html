@@ -435,6 +435,8 @@ async function openDetail(email){
   if(cp){
     CSTATUS=cp.status||"draft"; CSUB=cp.submitted_at||null;
     if(cp.entries){ DOMAINS.forEach(([d])=>{ if(Array.isArray(cp.entries[d])) CSTATE[d]=cp.entries[d]; }); }
+    const { data: pv } = await sb.from("v2_panel_values").select("entry_id,rule_code,points,note,status,set_by,set_by_name").eq("faculty_email",email).eq("academic_year",AY).eq("gate",GATE).eq("status","final");
+    XScore.applyPanel(CSTATE, pv||[]);
   }
   renderDetail();
   $("#rosterView").style.display="none"; $("#detailView").style.display="block";

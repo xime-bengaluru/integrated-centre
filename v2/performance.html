@@ -92,6 +92,7 @@
   .entry .row2{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .prov{display:inline-block;background:var(--amber);border:1px solid var(--amberline);color:var(--warn);
     font-family:'DM Mono',monospace;font-size:10.5px;padding:1px 7px;border-radius:999px;letter-spacing:.3px;margin-left:8px}
+  .prov.ruled{background:rgba(13,146,104,.12);border-color:rgba(13,146,104,.35);color:#0f7d5b}
   .rm{background:none;border:none;color:var(--bad);cursor:pointer;font-size:13px;font-family:inherit;padding:4px}
   .flag{background:none;border:1px solid var(--amberline);color:var(--warn);cursor:pointer;font-size:12px;
     font-family:'DM Mono',monospace;padding:4px 9px;border-radius:7px}
@@ -622,6 +623,14 @@ async function loadCheckpoint(){
   }
   ["teaching","research","revenue","institution"].forEach(d=>STATE[d].forEach(en=>{ if(!en.id) en.id=uid(); }));
   STATE.teaching = STATE.teaching.map(normTeach);
+  // Panel values set by the Director or President show once they are submitted (final).
+  let panelRows=[];
+  if(data){
+    const { data: pv } = await sb.from("v2_panel_values").select("entry_id,rule_code,points,note,status,set_by,set_by_name")
+      .eq("faculty_email",USER.email).eq("academic_year",AY).eq("gate",GATE).eq("status","final");
+    panelRows=pv||[];
+  }
+  XScore.applyPanel(STATE, panelRows);
   EDITABLE = gateOpen(GATE) && STATUS!=="submitted";
   if(GATE==="plan"){
     GOALS=normGoals(data?data.goals:null);
@@ -695,7 +704,7 @@ $("#saveBtn").addEventListener("click", async ()=>{
   if(!(await ensureSession())){ toast("Your sign-in has expired. Please sign out and sign in again."); return; }
   const totals=compute();
   const row={ faculty_email:USER.email, faculty_name:USER.name, campus:USER.campus, academic_year:AY, gate:GATE,
-    entries:STATE, totals:totals, status:"draft", updated_at:new Date().toISOString() };
+    entries:XScore.cleanEntries(STATE), totals:totals, status:"draft", updated_at:new Date().toISOString() };
   if(GATE==="plan"){ GOALS.summary_text=buildSummary(GOALS,USER.name); GOALS.highlight_rows=goalHighlights(GOALS); row.goals=GOALS; }
   const { error } = await sb.from("v2_checkpoints").upsert(row, { onConflict:"faculty_email,academic_year,gate" });
   if(error){ toast("Save failed: "+writeErrMsg(error)); return; }
@@ -713,7 +722,7 @@ $("#submitBtn").addEventListener("click", async ()=>{
   const totals=compute();
   const now=new Date().toISOString();
   const row={ faculty_email:USER.email, faculty_name:USER.name, campus:USER.campus, academic_year:AY, gate:GATE,
-    entries:STATE, totals:totals, status:"submitted", submitted_at:now, updated_at:now };
+    entries:XScore.cleanEntries(STATE), totals:totals, status:"submitted", submitted_at:now, updated_at:now };
   if(GATE==="plan"){ GOALS.summary_text=buildSummary(GOALS,USER.name); GOALS.highlight_rows=goalHighlights(GOALS); row.goals=GOALS; }
   const { error } = await sb.from("v2_checkpoints").upsert(row, { onConflict:"faculty_email,academic_year,gate" });
   if(error){ toast("Submit failed: "+writeErrMsg(error)); return; }
@@ -773,7 +782,7 @@ function openExecSummary(){
   const iRows=STATE.institution.map(e=>{
     const r=ruleByCode(e.code); const bits=[];
     if(e.detail) bits.push(e.detail);
-    if(e.ruled_points!=null) bits.push("ruled by panel");
+    if(XScore.hasPanel(e)) bits.push("panel value, set by "+(e.ruled_by||"the panel")+(e.ruled_note?" ("+e.ruled_note+")":""));
     else if(r && r.points!=null) bits.push("provisional, half of "+r.points);
     else if(e.code) bits.push("awaits panel value");
     return {label:r?.label||"Role", meta:bits.join(" \u00B7 "), pts:fmtPts(instScore(e))};
@@ -1057,14 +1066,14 @@ function renderInstitution(){
     const sc=instScore(e);
     const r=ruleByCode(e.code);
     const cap = r && r.points!=null ? Number(r.points) : null;
-    const ruled = e.ruled_points!=null;
-    const provLabel = e.code && !ruled ? (cap!=null ? 'provisional \u00B7 half of '+cap : 'provisional') : '';
+    const ruled = XScore.hasPanel(e);
+    const provLabel = !e.code ? '' : ruled ? 'panel value \u00B7 set by '+(e.ruled_by||'the panel') : (cap!=null ? 'provisional \u00B7 half of '+cap : 'provisional');
     const row=el("div",{class:"entry inst-grid"});
     row.innerHTML=`
       <div class="fld"><label>Role or contribution</label><select data-i="${idx}" data-k="code">
         <option value="">Select...</option>${optionList(rr, e.code)}</select></div>
       <div class="fld" style="grid-column:1 / -1"><label>Brief description (what, for whom)</label><input data-i="${idx}" data-k="detail" type="text" maxlength="140" value="${esc(e.detail||"")}" placeholder="e.g. automated asset tracking workflow, Digii and Meritto integration"></div>
-      <div class="row2"><span class="score">${sc.toFixed(1)}${provLabel?'<span class="prov">'+provLabel+'</span>':''}</span>
+      <div class="row2"><span class="score">${sc.toFixed(1)}${provLabel?'<span class="prov'+(ruled?' ruled':'')+'">'+provLabel+'</span>':''}</span>
         <span><button class="flag" data-flag-d="institution" data-flag-l="${(ruleByCode(e.code)?.label||'role').replace(/"/g,'&quot;')}">flag</button>
         <button class="rm" data-rm-i="${idx}">Remove</button></span></div>`;
     list.appendChild(row);
@@ -1076,7 +1085,7 @@ function buildInstitutionRuling(){
   const noval = rulesBy("institution").filter(r=>r.points==null && r.unit!=="modifier");
   const box=$("#inst-ruling");
   box.style.display="block";
-  let msg = "<b>Provisional points:</b> Institution Building roles show at half their listed maximum while pending. The Director and President set the final value at the year-end review.";
+  let msg = "<b>Provisional points:</b> Institution Building roles show at half their listed maximum while pending. The Director and President set the final value at your review, and it replaces the half here once they submit it.";
   if(noval.length){
     msg += " A few roles have a variable range and show at 0 until the panel sets a number: " + noval.map(r=>r.label).join(", ") + ".";
   }

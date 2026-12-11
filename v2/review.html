@@ -89,6 +89,21 @@
   .ventry .lbl{font-size:15px;color:var(--ink)}
   .ventry .meta{font-size:12.5px;color:var(--muted);margin-top:2px}
   .ventry .score{font-family:'DM Mono',monospace;color:var(--navy);white-space:nowrap}
+  .panelrow{margin-top:10px;padding:10px 12px;border-radius:9px;background:#f4f1e8;border:1px dashed #d8cba5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:14px}
+  .panelrow .pl{font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8A6F2A}
+  .panelrow .ref{color:var(--muted);font-size:13px}
+  .panelrow input.pv{width:90px;font-size:16px;padding:6px 8px;border:1px solid #cdbf98;border-radius:7px;font-family:'DM Mono',monospace}
+  .panelrow input.pn{flex:1 1 200px;min-width:160px;font-size:14px;padding:6px 8px;border:1px solid #cdbf98;border-radius:7px}
+  .panelrow button{font-size:13px;padding:6px 12px;border-radius:7px;cursor:pointer;border:1px solid #0D1F35;background:#0D1F35;color:#fff}
+  .panelrow button.ghost{background:none;color:#0D1F35}
+  .panelrow.final{background:#e6f2ea;border:1px solid #cfe3d6;border-style:solid}
+  .panelrow .chipd{font-family:'DM Mono',monospace;font-size:11px;padding:2px 8px;border-radius:999px;background:#fbefd0;color:#7a5b12}
+  .panelrow .chipf{font-family:'DM Mono',monospace;font-size:11px;padding:2px 8px;border-radius:999px;background:#d3ead9;color:#0f6b4b}
+  .panelbar{margin:0 0 12px;padding:12px 14px;border-radius:10px;background:#fbf7ee;border:1px solid #e9e0cf;font-size:14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+  .panelbar button{font-size:14px;padding:8px 14px;border-radius:8px;cursor:pointer;border:none;background:#C9A84C;color:#0D1F35;font-weight:600}
+  .panelbar button.ghost{background:none;border:1px solid #0D1F35;color:#0D1F35;font-weight:500}
+  .chip.pdraft{background:#fbefd0;color:#7a5b12}
+  .chip.pfinal{background:#d3ead9;color:#0f6b4b}
   .flagbtn{background:none;border:1px solid var(--amberline);color:var(--warn);cursor:pointer;font-size:12px;font-family:'DM Mono',monospace;padding:3px 9px;border-radius:7px;margin-left:10px}
   .flagline{margin-top:8px;background:#f6e9e9;border:1px solid #ecd3d3;border-radius:8px;padding:7px 10px;font-size:12.5px;color:#7c3333}
   .flagline .who{font-weight:600}
@@ -389,7 +404,11 @@ async function loadCycle(){
   FLAGS=fl||[];
   const { data: rv } = await sb.from("v2_director_reviews").select("*").eq("academic_year",AY);
   REVIEWS=rv||[];
+  const { data: pa } = await sb.from("v2_panel_values").select("*").eq("academic_year",AY);
+  PANEL_ALL=pa||[];
 }
+let PANEL=[], PANEL_ALL=[];
+const panelFor=(email,gate)=>PANEL_ALL.filter(p=>p.faculty_email===email&&p.gate===gate);
 const reviewFor=(email,gate)=>REVIEWS.find(r=>r.faculty_email===email&&r.gate===gate);
 const flagsFor=(email,gate)=>FLAGS.filter(f=>f.faculty_email===email&&f.gate===gate);
 
@@ -421,7 +440,9 @@ function renderRoster(){
     const rv=reviewFor(f.email,GATE);
     tr.innerHTML='<td><span class="nm">'+esc(f.name)+'</span><br><span class="dg">'+esc(f.designation||"")+'</span></td>'+
       '<td><span class="chip '+st+'">'+(st==="none"?"no record":st)+'</span>'+(nfl?'<span class="chip flags">'+nfl+' flag'+(nfl>1?"s":"")+'</span>':'')+'</td>'+
-      '<td>'+(rv?'<span class="chip reviewed">reviewed</span>':'<span class="chip none">pending</span>')+'</td>'+
+      '<td>'+(rv?'<span class="chip reviewed">reviewed</span>':'<span class="chip none">pending</span>')+
+        (function(){ const pr=panelFor(f.email,GATE); if(!pr.length) return ""; const dr=pr.some(x=>x.status==="draft");
+          return '<span class="chip '+(dr?'pdraft':'pfinal')+'">panel '+(dr?'draft':'final')+'</span>'; })()+'</td>'+
       '<td class="num" style="text-align:right">'+ov+'</td>'+
       '<td style="text-align:right;font-size:13px;color:var(--muted)">'+up+'</td>';
     tb.appendChild(tr);
@@ -459,11 +480,41 @@ async function openDetail(email){
     CSTATUS=cp.status||"draft"; CSUB=cp.submitted_at||null;
     if(cp.entries){ DOMAINS.forEach(([d])=>{ if(Array.isArray(cp.entries[d])) CSTATE[d]=cp.entries[d]; }); }
   }
+  await loadPanel();
   renderDetail();
   $("#rosterView").style.display="none"; $("#detailView").style.display="block";
   window.scrollTo(0,0);
 }
 $("#backBtn").addEventListener("click", async ()=>{ await loadCycle(); renderRoster(); });
+
+async function loadPanel(){
+  const { data: pv } = await sb.from("v2_panel_values").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE);
+  PANEL=pv||[];
+  PANEL_ALL=PANEL_ALL.filter(p=>!(p.faculty_email===CURRENT&&p.gate===GATE)).concat(PANEL);
+  XScore.applyPanel(CSTATE, PANEL);
+}
+const panelFinal=()=>PANEL.length>0 && PANEL.every(p=>p.status==="final");
+const panelDrafts=()=>PANEL.filter(p=>p.status==="draft").length;
+
+function panelRowHtml(e){
+  if(!e.code) return "";
+  const r=ruleByCode(e.code);
+  const cap=r&&r.points!=null?Number(r.points):null;
+  const p=PANEL.find(x=>x.entry_id===e.id && x.rule_code===e.code);
+  const ref=cap!=null?('Listed '+cap+' \u00B7 provisional '+(cap/2).toFixed(1)):'No listed value';
+  if(p && p.status==="final"){
+    return '<div class="panelrow final"><span class="pl">Panel value</span><b style="font-size:16px">'+Number(p.points).toFixed(1)+'</b>'+
+      '<span class="chipf">final</span><span class="ref">'+esc(ref)+' \u00B7 set by '+esc(p.set_by_name||p.set_by)+(p.note?': '+esc(p.note):'')+'</span></div>';
+  }
+  const full=cap!=null?'<button class="ghost" data-pv-full="'+esc(e.id)+'" data-cap="'+cap+'">Full '+cap+'</button>':'';
+  return '<div class="panelrow"><span class="pl">Panel value</span>'+
+    '<input class="pv" type="number" min="0" max="1000" step="0.5" id="pv-'+esc(e.id)+'" value="'+(p?Number(p.points):'')+'" placeholder="'+(cap!=null?(cap/2):'')+'">'+
+    full+
+    '<input class="pn" type="text" maxlength="200" id="pn-'+esc(e.id)+'" value="'+esc(p&&p.note||'')+'" placeholder="Reason (optional), e.g. full credit agreed at review">'+
+    '<button data-pv-save="'+esc(e.id)+'">Save</button>'+
+    (p?'<button class="ghost" data-pv-clear="'+esc(e.id)+'">Clear</button><span class="chipd">draft</span>':'')+
+    '<span class="ref" style="flex-basis:100%">'+esc(ref)+(p?' \u00B7 saved by '+esc(p.set_by_name||p.set_by)+' on '+fmtDate(p.set_at):'')+'</span></div>';
+}
 
 function renderDetail(){
   const sb2=$("#detStatus");
@@ -492,7 +543,7 @@ function renderDetail(){
       inner+='<div class="ventry"><div class="r1"><div><div class="lbl">'+esc(l)+'</div>'+(m?'<div class="meta">'+esc(m)+'</div>':'')+'</div>'+
         '<div><span class="score">'+SCORER[d](e).toFixed(1)+'</span>'+
         (canFlag?'<button class="flagbtn" data-flag-d="'+d+'" data-flag-id="'+esc(e.id||"")+'">flag invalid</button>':'')+
-        '</div></div>'+fh+'</div>';
+        '</div></div>'+(d==="institution"?panelRowHtml(e):'')+fh+'</div>';
     });
     const orphans=flags.filter(x=>x.domain===d && (!x.entry_id || !list.some(e=>e.id===x.entry_id)));
     orphans.forEach(x=>{
@@ -501,7 +552,15 @@ function renderDetail(){
     });
     const card=document.createElement("div");
     card.className="domain";
-    card.innerHTML='<div class="dhead"><h2>'+title+'</h2><div class="dtot">'+tot.toFixed(1)+'</div></div><div class="body">'+inner+'</div>';
+    let bar="";
+    if(d==="institution" && list.some(e=>e.code)){
+      const nd=panelDrafts();
+      if(nd>0) bar='<div class="panelbar"><span><b>'+nd+' panel value'+(nd>1?'s':'')+' in draft.</b> Faculty see the half until you submit. You can keep changing them until then.</span><button id="pvSubmit">Submit panel values</button></div>';
+      else if(panelFinal()){ const f0=PANEL.find(p=>p.finalised_at)||PANEL[0];
+        bar='<div class="panelbar"><span><b>Panel values submitted</b>'+(f0&&f0.finalised_at?' by '+esc(f0.finalised_by_name||f0.finalised_by)+' on '+fmtDate(f0.finalised_at):'')+'. The faculty page and totals show them.</span><button class="ghost" id="pvReopen">Reopen to change</button></div>';
+      } else bar='<div class="panelbar"><span>Set a panel value on any role below to replace the provisional half. Save as you go, then submit when the review is settled.</span></div>';
+    }
+    card.innerHTML='<div class="dhead"><h2>'+title+'</h2><div class="dtot">'+tot.toFixed(1)+'</div></div><div class="body">'+bar+inner+'</div>';
     mount.appendChild(card);
   });
 
@@ -538,8 +597,49 @@ function renderDetail(){
     $("#revNote").value="";
     $("#markBtn").textContent="Mark as reviewed";
   }
-  $("#rightsNote").textContent="Director view: full record and dean flags, read-only. Your review note is visible to deans, not to faculty.";
+  $("#rightsNote").textContent="Director view: full record and dean flags. You can set panel values on Institution Building roles; faculty see them once submitted. Your review note is visible to deans, not to faculty.";
 }
+
+/* ---------- PANEL VALUES ---------- */
+async function panelRefresh(msg){ await loadPanel(); renderDetail(); if(msg) toast(msg); }
+document.addEventListener("click", async e=>{
+  const full=e.target.closest("[data-pv-full]");
+  if(full){ const i=document.getElementById("pv-"+full.dataset.pvFull); if(i) i.value=full.dataset.cap; return; }
+  const sv=e.target.closest("[data-pv-save]");
+  if(sv){
+    const id=sv.dataset.pvSave, raw=(document.getElementById("pv-"+id)||{}).value, note=(document.getElementById("pn-"+id)||{}).value||"";
+    if(raw===""||raw==null){ toast("Enter a value, or use Clear"); return; }
+    const v=Number(raw); if(!(v>=0&&v<=1000)){ toast("Enter a number from 0 to 1000"); return; }
+    sv.disabled=true;
+    const { error } = await sb.rpc("v2_panel_set",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_entry_id:id, p_points:v, p_note:note });
+    sv.disabled=false;
+    if(error){ toast(error.message); return; }
+    await panelRefresh("Panel value saved as draft"); return;
+  }
+  const cl=e.target.closest("[data-pv-clear]");
+  if(cl){
+    const { error } = await sb.rpc("v2_panel_set",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_entry_id:cl.dataset.pvClear, p_points:null, p_note:null });
+    if(error){ toast(error.message); return; }
+    await panelRefresh("Panel value cleared"); return;
+  }
+  if(e.target.id==="pvSubmit"){
+    const f=ROSTER.find(x=>x.email===CURRENT)||{name:CURRENT};
+    if(!confirm("Submit the panel values for "+f.name+"? Their Performance page, summary sheet and totals will show them from now.")) return;
+    e.target.disabled=true;
+    const totals=compute(CSTATE);
+    const { error } = await sb.rpc("v2_panel_finalise",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_totals:totals });
+    e.target.disabled=false;
+    if(error){ toast(error.message); return; }
+    await loadCycle(); await panelRefresh("Panel values submitted"); return;
+  }
+  if(e.target.id==="pvReopen"){
+    const why=prompt("Reopen the panel values to change them. Reason (for the record):","");
+    if(why===null) return;
+    const { error } = await sb.rpc("v2_panel_reopen",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_reason:why });
+    if(error){ toast(error.message); return; }
+    await panelRefresh("Panel values reopened. Faculty see the provisional half until you submit again.");
+  }
+});
 
 /* ---------- MARK REVIEWED ---------- */
 $("#markBtn").addEventListener("click", async ()=>{
