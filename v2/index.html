@@ -425,6 +425,10 @@ async function personalize(session){
   if (dirRow) {
     unlockCard("tile-review", "badge-review", "Director" + (dirRow.campus ? " \u00B7 " + dirRow.campus : ""), "review.html");
   }
+  /* President and other super admins: same Review surface (they pick the campus on entry) */
+  else if (prof && prof.role === "super_admin") {
+    unlockCard("tile-review", "badge-review", email === "president@xime.org" ? "President" : "Admin", "review.html");
+  }
 }
 
 function renderLoggedOut(){
