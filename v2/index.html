@@ -429,6 +429,10 @@ async function personalize(session){
   else if (prof && prof.role === "super_admin") {
     unlockCard("tile-review", "badge-review", email === "president@xime.org" ? "President" : "Admin", "review.html");
   }
+  /* Campus deans sit on the review panel: they open Review to save draft panel values */
+  else if (deanRows.length > 0) {
+    unlockCard("tile-review", "badge-review", "Panel" + (deanRows[0].campus ? " \u00B7 " + deanRows[0].campus : ""), "review.html");
+  }
 }
 
 function renderLoggedOut(){

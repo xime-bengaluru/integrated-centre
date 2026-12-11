@@ -366,16 +366,22 @@ async function boot(email){
     $("#whoMeta").textContent="Director | "+DEAN.campus;
   } else {
     const { data: up } = await sb.from("user_profiles").select("full_name,role").eq("email",email).maybeSingle();
-    if(!up || up.role!=="super_admin"){
-      $("#loginErr").textContent="This surface is for campus directors. Your email is not in the director registry.";
+    const { data: dn } = (!up || up.role!=="super_admin") ? await sb.from("dean_registry").select("email,role,campus").eq("email",email).limit(1) : { data: null };
+    if((!up || up.role!=="super_admin") && dn && dn.length){
+      const { data: fmn } = await sb.from("faculty_master").select("name").eq("email",email).maybeSingle();
+      DEAN={ email:email, name:(fmn&&fmn.name)||(up&&up.full_name)||email, campus:dn[0].campus, isDean:true };
+      $("#whoMeta").textContent="Dean | "+DEAN.campus+" | Panel";
+    } else if(!up || up.role!=="super_admin"){
+      $("#loginErr").textContent="This page is for the review panel: campus Directors, Deans, the President and Joy. Your email is not on the panel list.";
       const btn=$("#loginBtn"); btn.disabled=false; btn.textContent="Sign in";
       await sb.auth.signOut();
       return;
+    } else {
+      const pick=(prompt("Super admin access. Which campus? (Bengaluru / Chennai / Kochi)","Bengaluru")||"Bengaluru").trim();
+      const campus=["Bengaluru","Chennai","Kochi"].find(c=>c.toLowerCase()===pick.toLowerCase())||"Bengaluru";
+      DEAN={ email:email, name:up.full_name||email, campus:campus };
+      $("#whoMeta").textContent="Super Admin (viewing "+campus+") | Director Review";
     }
-    const pick=(prompt("Super admin access. Which campus? (Bengaluru / Chennai / Kochi)","Bengaluru")||"Bengaluru").trim();
-    const campus=["Bengaluru","Chennai","Kochi"].find(c=>c.toLowerCase()===pick.toLowerCase())||"Bengaluru";
-    DEAN={ email:email, name:up.full_name||email, campus:campus };
-    $("#whoMeta").textContent="Super Admin (viewing "+campus+") | Director Review";
   }
   $("#whoName").textContent=DEAN.name;
   $("#campusTag").textContent=DEAN.campus+" · AY "+AY;
@@ -498,6 +504,11 @@ const panelDrafts=()=>PANEL.filter(p=>p.status==="draft").length;
 
 function panelRowHtml(e){
   if(!e.code) return "";
+  if(CURRENT && DEAN && CURRENT.toLowerCase()===String(DEAN.email).toLowerCase()){
+    const p0=PANEL.find(x=>x.entry_id===e.id && x.rule_code===e.code);
+    return '<div class="panelrow'+(p0&&p0.status==="final"?' final':'')+'"><span class="pl">Panel value</span><span class="ref">'+
+      (p0?('Set at '+Number(p0.points).toFixed(1)+' by '+esc(p0.set_by_name||p0.set_by)+' ('+p0.status+')'):'Your own record: the rest of the panel sets this value.')+'</span></div>';
+  }
   const r=ruleByCode(e.code);
   const cap=r&&r.points!=null?Number(r.points):null;
   const p=PANEL.find(x=>x.entry_id===e.id && x.rule_code===e.code);
@@ -555,9 +566,9 @@ function renderDetail(){
     let bar="";
     if(d==="institution" && list.some(e=>e.code)){
       const nd=panelDrafts();
-      if(nd>0) bar='<div class="panelbar"><span><b>'+nd+' panel value'+(nd>1?'s':'')+' in draft.</b> Faculty see the half until you submit. You can keep changing them until then.</span><button id="pvSubmit">Submit panel values</button></div>';
+      if(nd>0) bar='<div class="panelbar"><span><b>'+nd+' panel value'+(nd>1?'s':'')+' in draft.</b> Faculty see the half until they are submitted. They can be changed until then.</span>'+(DEAN.isDean?'<span style="color:var(--muted)">The Director, the President or Joy submits.</span>':'<button id="pvSubmit">Submit panel values</button>')+'</div>';
       else if(panelFinal()){ const f0=PANEL.find(p=>p.finalised_at)||PANEL[0];
-        bar='<div class="panelbar"><span><b>Panel values submitted</b>'+(f0&&f0.finalised_at?' by '+esc(f0.finalised_by_name||f0.finalised_by)+' on '+fmtDate(f0.finalised_at):'')+'. The faculty page and totals show them.</span><button class="ghost" id="pvReopen">Reopen to change</button></div>';
+        bar='<div class="panelbar"><span><b>Panel values submitted</b>'+(f0&&f0.finalised_at?' by '+esc(f0.finalised_by_name||f0.finalised_by)+' on '+fmtDate(f0.finalised_at):'')+'. The faculty page and totals show them.</span>'+(DEAN.isDean?'':'<button class="ghost" id="pvReopen">Reopen to change</button>')+'</div>';
       } else bar='<div class="panelbar"><span>Set a panel value on any role below to replace the provisional half. Save as you go, then submit when the review is settled.</span></div>';
     }
     card.innerHTML='<div class="dhead"><h2>'+title+'</h2><div class="dtot">'+tot.toFixed(1)+'</div></div><div class="body">'+bar+inner+'</div>';
@@ -597,6 +608,8 @@ function renderDetail(){
     $("#revNote").value="";
     $("#markBtn").textContent="Mark as reviewed";
   }
+  $("#revBox").style.display = DEAN.isDean ? "none" : "block";
+  if(DEAN.isDean){ $("#rightsNote").textContent="Dean view on the panel: you can save panel values on Institution Building roles as drafts. The Director, the President or Joy submits them. You cannot set values on your own record."; return; }
   $("#rightsNote").textContent="Director view: full record and dean flags. You can set panel values on Institution Building roles; faculty see them once submitted. Your review note is visible to deans, not to faculty.";
 }
 
