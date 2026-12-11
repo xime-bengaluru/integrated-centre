@@ -67,6 +67,14 @@ textarea{min-height:60px;resize:vertical}
 .gate h1{font-size:30px;color:var(--navy);margin-bottom:8px}.gate p{color:var(--muted);margin-bottom:20px}
 .empty{text-align:center;color:var(--muted);padding:36px;font-size:14px}
 @media(max-width:860px){.gallery{grid-template-columns:1fr 1fr}.form,.plan{grid-template-columns:1fr}.hstat{display:none}}
+  /* XIME brand: white header, red wordmark, red rule (brand kit: red wordmark on light) */
+header{background:#fff !important;color:var(--navy) !important;border-bottom:3px solid #E91F27}
+.hwm{height:34px;width:auto;display:block;margin-right:4px}
+.eyebrow{color:#9c7f2e !important}
+.who .meta{color:#4a5566 !important}
+.hstat .n{color:var(--navy) !important}
+.hstat .l{color:#5f6a7d !important}
+.signout{border-color:#cdbf98 !important;color:var(--navy) !important}
 </style></head><body>
 
 <div id="gate" class="gate" style="display:none">
@@ -78,7 +86,7 @@ textarea{min-height:60px;resize:vertical}
 
 <div id="app" style="display:none">
 <header><div class="wrap"><div class="hrow">
-  <div class="who"><div class="av" id="ini"></div><div>
+  <div class="who"><a href="/v2/" title="Back to X-Hub"><img class="hwm" src="/assets/logo/XIME_LOGO.svg" alt="XIME"></a><div class="av" id="ini"></div><div>
     <div class="eyebrow">XIME · X-Research</div><h1 id="fname"></h1>
     <div class="meta" id="fmeta"></div></div></div>
   <div style="display:flex;align-items:center;gap:18px">
