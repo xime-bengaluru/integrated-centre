@@ -225,13 +225,20 @@ body{font-family:'DM Sans',sans-serif;background:var(--parchment);color:var(--te
 
 .section-title{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);margin-bottom:12px;display:flex;align-items:center;gap:10px}
 .section-title::after{content:'';flex:1;height:.5px;background:var(--border)}
+
+/* XIME brand: white header, red wordmark, red rule (brand kit: red wordmark on light) */
+.topbar{background:#fff !important;border-bottom:3px solid #E91F27 !important;box-shadow:none !important}
+.topbar .sep,.topbar .divider{background:#d9d2c3 !important}
+.topbar :is(div,span,strong,b,em,small,p,label,h1,h2,h3){color:#0D1F35 !important}
+.topbar a,.topbar button{color:#0D1F35 !important;border-color:#cdbf98 !important;background:transparent !important;opacity:1 !important}
+.topbar a:hover,.topbar button:hover{color:#B3161D !important;border-color:#E91F27 !important}
 </style>
 </head>
 <body>
 
 <div class="topbar">
   <div class="tb-left">
-    <img src="assets/logo/XIME_LOGO_WHITE.svg" alt="XIME" class="tb-logo">
+    <img src="assets/logo/XIME_LOGO.svg" alt="XIME" class="tb-logo">
     <div class="tb-sep"></div>
     <div class="tb-title">Magis Centre · Director View</div>
   </div>
