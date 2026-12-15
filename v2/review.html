@@ -104,6 +104,21 @@
   .panelbar button.ghost{background:none;border:1px solid #0D1F35;color:#0D1F35;font-weight:500}
   .chip.pdraft{background:#fbefd0;color:#7a5b12}
   .chip.pfinal{background:#d3ead9;color:#0f6b4b}
+  .fbcard{background:#fff;border:1px solid var(--line);border-left:4px solid #E91F27;border-radius:0;padding:18px 20px;margin:18px 0}
+  .fbcard h2{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--navy);margin:0 0 4px}
+  .fbcard .sub{font-size:14px;color:var(--muted);margin-bottom:12px}
+  .fbcard label{display:block;font-size:15px;font-weight:600;color:var(--navy);margin:14px 0 6px}
+  .fbcard textarea{width:100%;min-height:96px;font-size:16px;line-height:1.5;padding:10px 12px;border:1px solid #cdbf98;border-radius:8px;font-family:inherit}
+  .fbcard .ro{font-size:16px;line-height:1.55;white-space:pre-wrap;background:#faf8f3;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .fbcard .hints{background:#f4f1e8;border-radius:8px;padding:10px 14px;font-size:14px;color:#3b4658;margin:6px 0 4px}
+  .fbcard .hints b{color:var(--navy)}
+  .fbcard .hints li{margin:3px 0 3px 18px}
+  .fbcard .btnrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  .fbcard button{font-size:15px;padding:9px 16px;border-radius:8px;cursor:pointer;border:1px solid #0D1F35;background:#0D1F35;color:#fff}
+  .fbcard button.gold{background:#C9A84C;border-color:#C9A84C;color:#0D1F35;font-weight:600}
+  .fbcard button.ghost{background:none;color:#0D1F35}
+  .fbcard .state{font-family:'DM Mono',monospace;font-size:12px;padding:3px 10px;border-radius:999px}
+  .fbcard .state.d{background:#fbefd0;color:#7a5b12}.fbcard .state.r{background:#d3ead9;color:#0f6b4b}
   .flagbtn{background:none;border:1px solid var(--amberline);color:var(--warn);cursor:pointer;font-size:12px;font-family:'DM Mono',monospace;padding:3px 9px;border-radius:7px;margin-left:10px}
   .flagline{margin-top:8px;background:#f6e9e9;border:1px solid #ecd3d3;border-radius:8px;padding:7px 10px;font-size:12.5px;color:#7c3333}
   .flagline .who{font-weight:600}
@@ -197,6 +212,7 @@
           <div id="planSummary"></div>
           <div id="detStatus"></div>
           <div id="detDomains"></div>
+          <div id="fbCard"></div>
         </div>
         <div class="rail">
           <div class="card">
@@ -221,7 +237,7 @@
       </div>
     </div>
   </div>
-  <p class="disclaim">X-Hub AY 2026-27 &middot; director review &middot; entries and dean flags are read-only; panel values apply to Institution Building roles</p>
+  <p class="disclaim">X-Hub AY 2026-27 &middot; director review &middot; entries and dean flags are read-only; panel values apply to Institution Building roles; feedback is released to the faculty member</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -418,7 +434,7 @@ async function loadCycle(){
   const { data: pa } = await sb.from("v2_panel_values").select("*").eq("academic_year",AY);
   PANEL_ALL=pa||[];
 }
-let PANEL=[], PANEL_ALL=[];
+let PANEL=[], PANEL_ALL=[], FB=null, CGOALS=null;
 const panelFor=(email,gate)=>PANEL_ALL.filter(p=>p.faculty_email===email&&p.gate===gate);
 const reviewFor=(email,gate)=>REVIEWS.find(r=>r.faculty_email===email&&r.gate===gate);
 const flagsFor=(email,gate)=>FLAGS.filter(f=>f.faculty_email===email&&f.gate===gate);
@@ -485,6 +501,7 @@ async function openDetail(email){
   const { data: cp } = await sb.from("v2_checkpoints").select("entries,status,submitted_at,updated_at").eq("faculty_email",email).eq("academic_year",AY).eq("gate",GATE).maybeSingle();
   const { data: pg } = await sb.from("v2_checkpoints").select("goals").eq("faculty_email",email).eq("academic_year",AY).eq("gate","plan").maybeSingle();
   renderPlanSummary(pg?pg.goals:null, f.name);
+  CGOALS=pg?pg.goals:null;
   CSTATE={ teaching:[],research:[],revenue:[],institution:[] };
   CSTATUS="none"; CSUB=null;
   if(cp){
@@ -492,11 +509,56 @@ async function openDetail(email){
     if(cp.entries){ DOMAINS.forEach(([d])=>{ if(Array.isArray(cp.entries[d])) CSTATE[d]=cp.entries[d]; }); }
   }
   await loadPanel();
+  await loadFeedback();
   renderDetail();
   $("#rosterView").style.display="none"; $("#detailView").style.display="block";
   window.scrollTo(0,0);
 }
 $("#backBtn").addEventListener("click", async ()=>{ await loadCycle(); renderRoster(); });
+
+async function loadFeedback(){
+  const { data } = await sb.from("v2_review_feedback").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE).maybeSingle();
+  FB=data||null;
+}
+function feedbackHints(){
+  const c=compute(CSTATE), out=[];
+  if(!c.floors.teaching) out.push("Teaching floor not met: "+c.teaching.toFixed(0)+" of 135.");
+  if(!c.floors.other) out.push("Research, revenue and institution floor not met: "+c.other.toFixed(0)+" of 90.");
+  if(c.overall<300) out.push("Overall "+c.overall.toFixed(0)+" against the 300 target.");
+  else out.push("Overall "+c.overall.toFixed(0)+", above the 300 target.");
+  [["research","Research"],["revenue","Revenue"],["institution","Institution Building"]].forEach(([d,t])=>{ if(!(CSTATE[d]||[]).length) out.push(t+": nothing recorded."); });
+  const g=CGOALS||{};
+  const roles=((g.ib&&g.ib.roleRows)||[]).map(r=>(r.role||"").trim()).filter(Boolean);
+  if(roles.length && (CSTATE.institution||[]).length < roles.length) out.push("July Plan named "+roles.length+" Institution Building role"+(roles.length>1?"s":"")+" ("+roles.join(", ")+"); "+(CSTATE.institution||[]).length+" recorded.");
+  const ro=g.research&&g.research.outputs; if(ro && String(ro).trim()) out.push("July Plan research goal: "+String(ro).trim()+"; "+(CSTATE.research||[]).length+" output"+((CSTATE.research||[]).length===1?"":"s")+" recorded.");
+  return out;
+}
+function renderFeedback(){
+  const m=$("#fbCard"); if(!m) return;
+  if(!CURRENT){ m.innerHTML=""; return; }
+  const own = CURRENT.toLowerCase()===String(DEAN.email).toLowerCase();
+  const f=ROSTER.find(x=>x.email===CURRENT)||{name:CURRENT};
+  const rel = FB && FB.status==="released";
+  let h='<div class="fbcard"><h2>Feedback to '+esc(f.name)+'</h2><div class="sub">Specific, balanced and constructive. The faculty member sees this on their Performance page and summary sheet once it is released, and acknowledges it.</div>';
+  if(own){ m.innerHTML=h+'<p class="sub">This is your own record. The rest of the panel writes your feedback.</p></div>'; return; }
+  const hints=feedbackHints();
+  if(!rel && hints.length) h+='<div class="hints"><b>What the record shows</b><ul>'+hints.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>';
+  if(rel){
+    h+='<label>Where you are doing well</label><div class="ro">'+esc(FB.doing_well||"")+'</div>'+
+       '<label>Where more is expected</label><div class="ro">'+esc(FB.more_expected||"")+'</div>'+
+       (FB.actions?'<label>Agreed actions before the April final</label><div class="ro">'+esc(FB.actions)+'</div>':'')+
+       '<div class="btnrow"><span class="state r">released</span><span class="sub" style="margin:0">by '+esc(FB.released_by_name||FB.released_by)+' on '+fmtDate(FB.released_at)+' \u00B7 '+(FB.acknowledged_at?('acknowledged on '+fmtDate(FB.acknowledged_at)):'not yet acknowledged')+'</span>'+
+       (DEAN.isDean?'':'<button class="ghost" id="fbReopen">Reopen to change</button>')+'</div>';
+  } else {
+    h+='<label for="fbWell">Where you are doing well <span style="color:#B3161D">*</span></label><textarea id="fbWell" maxlength="2000" placeholder="Name the contributions: courses, outputs, roles, results">'+esc(FB&&FB.doing_well||"")+'</textarea>'+
+       '<label for="fbMore">Where more is expected <span style="color:#B3161D">*</span></label><textarea id="fbMore" maxlength="2000" placeholder="Name the gap and what better looks like">'+esc(FB&&FB.more_expected||"")+'</textarea>'+
+       '<label for="fbAct">Agreed actions before the April final (optional)</label><textarea id="fbAct" maxlength="2000" style="min-height:70px" placeholder="What, by when">'+esc(FB&&FB.actions||"")+'</textarea>'+
+       '<div class="btnrow"><button id="fbSave">Save draft</button>'+
+       (DEAN.isDean?'<span class="sub" style="margin:0">The Director, the President or Joy releases it.</span>':'<button class="gold" id="fbRelease">Release to faculty</button>')+
+       (FB?'<span class="state d">draft</span><span class="sub" style="margin:0">saved by '+esc(FB.written_by_name||FB.written_by)+' on '+fmtDate(FB.written_at)+'</span>':'')+'</div>';
+  }
+  m.innerHTML=h+'</div>';
+}
 
 async function loadPanel(){
   const { data: pv } = await sb.from("v2_panel_values").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE);
@@ -533,6 +595,7 @@ function panelRowHtml(e){
 }
 
 function renderDetail(){
+  renderFeedback();
   const sb2=$("#detStatus");
   if(CSTATUS==="submitted") sb2.innerHTML='<div class="statusbar submitted">Submitted'+(CSUB?(' on '+fmtDate(CSUB)):'')+'. Frozen for the faculty member.</div>';
   else if(CSTATUS==="draft") sb2.innerHTML='<div class="statusbar draft">Draft in progress. The faculty member can still edit; entries below reflect the last save.</div>';
@@ -617,6 +680,32 @@ function renderDetail(){
   if(DEAN.isDean){ $("#rightsNote").textContent="Dean view on the panel: you can save panel values on Institution Building roles as drafts. The Director, the President or Joy submits them. You cannot set values on your own record."; return; }
   $("#rightsNote").textContent="Director view: full record and dean flags. You can set panel values on Institution Building roles; faculty see them once submitted. Your review note is visible to deans, not to faculty.";
 }
+
+/* ---------- FEEDBACK TO FACULTY ---------- */
+document.addEventListener("click", async e=>{
+  if(e.target.id==="fbSave" || e.target.id==="fbRelease"){
+    const well=($("#fbWell")||{}).value||"", more=($("#fbMore")||{}).value||"", act=($("#fbAct")||{}).value||"";
+    const rel = e.target.id==="fbRelease";
+    if(rel && (!well.trim() || !more.trim())){ toast("Fill in both parts before releasing"); return; }
+    e.target.disabled=true;
+    let { error } = await sb.rpc("v2_feedback_save",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_doing_well:well, p_more_expected:more, p_actions:act });
+    if(!error && rel){
+      const f=ROSTER.find(x=>x.email===CURRENT)||{name:CURRENT};
+      if(!confirm("Release this feedback to "+f.name+"? They will see it on their Performance page and summary sheet.")){ e.target.disabled=false; await loadFeedback(); renderFeedback(); return; }
+      ({ error } = await sb.rpc("v2_feedback_release",{ p_email:CURRENT, p_year:AY, p_gate:GATE }));
+    }
+    e.target.disabled=false;
+    if(error){ toast(error.message); return; }
+    await loadFeedback(); renderFeedback(); toast(rel?"Feedback released":"Draft saved"); return;
+  }
+  if(e.target.id==="fbReopen"){
+    const why=prompt("Reopen the feedback to change it. Reason (for the record):","");
+    if(why===null) return;
+    const { error } = await sb.rpc("v2_feedback_reopen",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_reason:why });
+    if(error){ toast(error.message); return; }
+    await loadFeedback(); renderFeedback(); toast("Feedback reopened. The faculty member no longer sees it until you release it again.");
+  }
+});
 
 /* ---------- PANEL VALUES ---------- */
 async function panelRefresh(msg){ await loadPanel(); renderDetail(); if(msg) toast(msg); }

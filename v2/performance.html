@@ -154,6 +154,13 @@
   .disclaim{font-size:12px;color:var(--muted);text-align:center;padding:0 0 40px}
   .g.locked{opacity:.5}
   .gatebanner{margin:16px 0 0;background:var(--amber);border:1px solid var(--amberline);border-radius:10px;padding:11px 15px;font-size:14px;color:#6b5720}
+  .fbmine{margin:16px 0 0;background:#fff;border:1px solid var(--line);border-left:4px solid #E91F27;padding:18px 20px}
+  .fbmine h3{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--navy);margin:0 0 2px}
+  .fbmine .sub{font-size:14px;color:var(--muted)}
+  .fbmine h4{font-size:15px;color:var(--navy);margin:14px 0 4px}
+  .fbmine p{font-size:16px;line-height:1.6;white-space:pre-wrap;margin:0}
+  .fbmine .ack{margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .fbmine button{font-size:15px;padding:9px 16px;border-radius:8px;border:none;background:#0D1F35;color:#fff;cursor:pointer}
   .gatebanner.frozen{background:#eef1f4;border-color:#d7dce2;color:#3d4756}
   .gatebanner.seed{background:#e9f2ec;border-color:#cfe3d6;color:var(--good)}
   body.ro .main input, body.ro .main select{pointer-events:none;background:#f1efe8;color:var(--muted)}
@@ -292,6 +299,7 @@
   </div>
 
   <div class="wrap"><div id="gateBanner" class="gatebanner" style="display:none"></div></div>
+  <div class="wrap"><div id="fbMine"></div></div>
 
   <div class="wrap layout">
     <!-- MAIN -->
@@ -636,6 +644,7 @@ async function loadCheckpoint(){
     panelRows=pv||[];
   }
   XScore.applyPanel(STATE, panelRows);
+  await loadMyFeedback();
   EDITABLE = gateOpen(GATE) && STATUS!=="submitted";
   if(GATE==="plan"){
     GOALS=normGoals(data?data.goals:null);
@@ -738,6 +747,25 @@ $("#submitBtn").addEventListener("click", async ()=>{
 
 /* ---------- EXECUTIVE SUMMARY ---------- */
 function rupeeSafe(n){ try{ return rupee(n); }catch(_){ return "Rs "+Math.round(n||0).toLocaleString("en-IN"); } }
+let MYFB=null;
+async function loadMyFeedback(){
+  const { data } = await sb.from("v2_review_feedback").select("doing_well,more_expected,actions,released_by_name,released_by,released_at,acknowledged_at")
+    .eq("faculty_email",USER.email).eq("academic_year",AY).eq("gate",GATE).eq("status","released").maybeSingle();
+  MYFB=data||null; renderMyFeedback();
+}
+function renderMyFeedback(){
+  const m=document.getElementById("fbMine"); if(!m) return;
+  if(!MYFB){ m.innerHTML=""; return; }
+  const f=MYFB;
+  m.innerHTML='<div class="fbmine"><h3>Feedback from your review</h3><div class="sub">'+esc(GATE_LABEL[GATE]||GATE)+' \u00B7 released by '+esc(f.released_by_name||f.released_by)+' on '+fmtDate(String(f.released_at||'').slice(0,10))+'</div>'+
+    '<h4>Where you are doing well</h4><p>'+esc(f.doing_well||"")+'</p>'+
+    '<h4>Where more is expected</h4><p>'+esc(f.more_expected||"")+'</p>'+
+    (f.actions?'<h4>Agreed actions before the April final</h4><p>'+esc(f.actions)+'</p>':'')+
+    '<div class="ack">'+(f.acknowledged_at?'<span class="sub">You acknowledged this on '+fmtDate(String(f.acknowledged_at||'').slice(0,10))+'.</span>':'<button id="fbAck">I have read this feedback</button><span class="sub">This records that you have received it.</span>')+'</div></div>';
+  const b=document.getElementById("fbAck");
+  if(b) b.onclick=async()=>{ b.disabled=true; const { error } = await sb.rpc("v2_feedback_ack",{ p_year:AY, p_gate:GATE }); if(error){ b.disabled=false; toast(error.message); return; } await loadMyFeedback(); toast("Thank you. Acknowledged."); };
+}
+
 function openExecSummary(){
   const c=compute();
   const fmtPts=n=>Number(n||0).toFixed(1).replace(/\.0$/,"");
@@ -842,6 +870,10 @@ function openExecSummary(){
     '.tot{margin-top:16px;display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px 24px;align-items:end;padding:16px 22px;border-radius:20px;border:1px solid var(--line);background:var(--paper-2)}'+
     '.tot small{display:block;font-size:12.5px;color:var(--ink-faint);margin-bottom:2px}.tot b{font-family:"Cormorant Garamond",serif;font-weight:500;font-size:24px;line-height:1}'+
     '.tot .ok{color:#2f7d4f}.tot .no{color:var(--gold-deep)}.tot .inc{text-align:right}.tot .inc b{font-size:34px;color:var(--gold-deep)}'+
+    '.fb{margin:14px 6px 0;border:1px solid #e9e0cf;border-left:4px solid #E91F27;padding:12px 14px;background:#fff;break-inside:avoid}'+
+    '.fbh{font-family:"Cormorant Garamond",serif;font-size:20px;color:#0D1F35;margin-bottom:8px}'+
+    '.fbg{display:grid;grid-template-columns:1fr 1fr;gap:14px}.fb b{font-size:13px;color:#0D1F35}.fb p{font-size:13px;line-height:1.5;white-space:pre-wrap;margin:3px 0 0}'+
+    '.fba{margin-top:10px}.fbm{margin-top:8px;font-family:"DM Mono",monospace;font-size:11px;color:#6b7585}'+
     '.foot{margin:12px 6px 0;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 18px;font-family:"DM Mono",monospace;font-size:12px;color:var(--ink-faint)}'+
     '.btns{text-align:center;margin:20px 0 6px}.btn{font:inherit;cursor:pointer;border:0;display:inline-flex;align-items:center;padding:12px 22px;border-radius:999px;font-size:16px;font-weight:500;margin:0 5px;background:var(--ink);color:var(--paper)}.btn.ghost{background:none;border:1px solid var(--line-2);color:var(--ink)}'+
     '@media print{body{background:#fff}.sheet{padding:0;max-width:none;zoom:.84}.btns{display:none}.hero,.act,.tot{-webkit-print-color-adjust:exact;print-color-adjust:exact}.orb{filter:blur(40px)}}'+
@@ -863,6 +895,10 @@ function openExecSummary(){
       card("Teaching",tRows,"blush")+card("Research and publications",rRows,"sky")+
       card("Revenue: MDP, OBP, consulting, grants",vRows,"sand")+card("Institution building",iRows,"sage")+
     '</div>'+
+    (MYFB?('<div class="fb"><div class="fbh">Feedback from the review panel</div>'+
+      '<div class="fbg"><div><b>Where you are doing well</b><p>'+esc(MYFB.doing_well||"")+'</p></div><div><b>Where more is expected</b><p>'+esc(MYFB.more_expected||"")+'</p></div></div>'+
+      (MYFB.actions?'<div class="fba"><b>Agreed actions before the April final</b><p>'+esc(MYFB.actions)+'</p></div>':'')+
+      '<div class="fbm">Released by '+esc(MYFB.released_by_name||MYFB.released_by)+' on '+fmtDate(String(MYFB.released_at||'').slice(0,10))+(MYFB.acknowledged_at?' \u00B7 acknowledged '+fmtDate(String(MYFB.acknowledged_at||'').slice(0,10)):'')+'</div></div>'):'')+
     '<div class="tot">'+
       '<div><small>Teaching floor '+fT+'</small><b class="'+(c.floors.teaching?"ok":"no")+'">'+c.teaching.toFixed(0)+' \u00B7 '+(c.floors.teaching?"met":"not yet")+'</b></div>'+
       '<div><small>Research, EP and institution floor '+fO+'</small><b class="'+(c.floors.other?"ok":"no")+'">'+c.other.toFixed(0)+' \u00B7 '+(c.floors.other?"met":"not yet")+'</b></div>'+
