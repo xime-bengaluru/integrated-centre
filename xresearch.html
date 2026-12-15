@@ -234,9 +234,10 @@ function buildVerbs(){
 }
 
 async function loadAll(){
-  const {data:rows} = await sb.from('xr_output').select('*').eq('academic_year',AY).order('created_at',{ascending:false});
+  // Own outputs only: admins, deans and directors can read more rows than their own, and those must not list here
+  const {data:rows} = await sb.from('xr_output').select('*').eq('academic_year',AY).eq('faculty_master_id',ME.faculty_master_id).order('created_at',{ascending:false});
   ROWS = rows||[];
-  const {data:plan} = await sb.from('xr_plan').select('*').eq('academic_year',AY).maybeSingle();
+  const {data:plan} = await sb.from('xr_plan').select('*').eq('academic_year',AY).eq('faculty_master_id',ME.faculty_master_id).maybeSingle();
   PLAN = plan;
   renderStats(); renderGallery(); renderPlan(); renderPush();
 }
