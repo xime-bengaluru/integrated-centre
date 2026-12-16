@@ -340,7 +340,9 @@ $("#signout").addEventListener("click", async e=>{ e.preventDefault(); await sb.
 sb.auth.getSession().then(({data})=>{ if(data.session) boot(data.session.user.email); });
 
 async function boot(email){
-  const { data: dr } = await sb.from("dean_registry").select("*").eq("email",email).maybeSingle();
+  // A dean may hold more than one role on a campus (e.g. Academics and Research): use one row, show all roles
+  const { data: drs } = await sb.from("dean_registry").select("*").eq("email",email).order("role");
+  const dr = (drs && drs.length) ? Object.assign({}, drs[0], { roles: drs.map(x=>x.role) }) : null;
   if(!dr){
     $("#loginErr").textContent="This surface is for campus deans. Your email is not in the dean registry.";
     const btn=$("#loginBtn"); btn.disabled=false; btn.textContent="Sign in";
@@ -349,7 +351,7 @@ async function boot(email){
   }
   DEAN=dr;
   $("#whoName").textContent=DEAN.name;
-  $("#whoMeta").textContent="Dean, "+DEAN.role+" | "+DEAN.campus;
+  $("#whoMeta").textContent="Dean, "+DEAN.roles.join(" and ")+" | "+DEAN.campus;
   $("#campusTag").textContent=DEAN.campus+" · AY "+AY;
 
   const { data: rules } = await sb.from("scoring_rules").select("*").eq("academic_year",AY).neq("status","superseded");
@@ -455,7 +457,7 @@ function renderDetail(){
   else if(CSTATUS==="draft") sb2.innerHTML='<div class="statusbar draft">Draft in progress. The faculty member can still edit; entries below reflect the last save.</div>';
   else sb2.innerHTML='<div class="statusbar none">No '+ (GATE_LABEL[GATE]||GATE) +' checkpoint recorded yet.</div>';
 
-  const rights=DOMAIN_RIGHTS[DEAN.role]||[];
+  const rights=[...new Set(DEAN.roles.flatMap(r=>DOMAIN_RIGHTS[r]||[]))];
   const flags=flagsFor(CURRENT,GATE);
   const mount=$("#detDomains"); mount.innerHTML="";
   DOMAINS.forEach(([d,title])=>{
@@ -512,7 +514,7 @@ function renderDetail(){
   note.textContent=bits.join(" ");
 
   $("#reopenBtn").style.display = CSTATUS==="submitted" ? "block" : "none";
-  const rightsList=(DOMAIN_RIGHTS[DEAN.role]||[]).join(", ");
+  const rightsList=[...new Set(DEAN.roles.flatMap(r=>DOMAIN_RIGHTS[r]||[]))].join(", ");
   $("#rightsNote").textContent="You can read everything and flag entries in: "+rightsList+".";
 }
 
@@ -527,7 +529,7 @@ document.addEventListener("click", async e=>{
     const { error } = await sb.from("v2_entry_flags").insert({
       faculty_email:CURRENT, academic_year:AY, gate:GATE, domain:d,
       entry_id:eid, entry_snapshot:entry, reason:reason.trim(),
-      flagged_by:DEAN.email, flagged_by_name:DEAN.name, flagged_by_role:DEAN.role });
+      flagged_by:DEAN.email, flagged_by_name:DEAN.name, flagged_by_role:DEAN.roles.join("+") });
     if(error){ toast("Flag failed: "+error.message); return; }
     const { data: fl } = await sb.from("v2_entry_flags").select("*").eq("academic_year",AY).is("retracted_at",null);
     FLAGS=fl||[];
