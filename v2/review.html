@@ -828,9 +828,9 @@ document.addEventListener("click", async ev=>{
 });
 
 /* ---------- PANEL RATING (President's appraisal sheet) ---------- */
-const RT_SCALE=["Below Expectations","Meeting Expectations","Exceeding Expectations","Needs More Time to Assess"];
+const RT_SCALE=["Below Expectations","Partially Meets Expectations","Meeting Expectations","Exceeding Expectations","Needs More Time to Assess"];
 const RT_REMARKS=["Strong teaching & student feedback","Active research & publication output","Key institutional / administrative contribution","Consistent delivery; on track","Needs improvement in research / publications","Needs improvement in teaching / student engagement","Recently joined; review at annual cycle","Recommended for additional responsibility"];
-const RT_SHORT={ "Below Expectations":"Below", "Meeting Expectations":"Meeting", "Exceeding Expectations":"Exceeding", "Needs More Time to Assess":"More time" };
+const RT_SHORT={ "Below Expectations":"Below", "Partially Meets Expectations":"Partial", "Meeting Expectations":"Meeting", "Exceeding Expectations":"Exceeding", "Needs More Time to Assess":"More time" };
 const ratingFor=(email,gate)=>RATINGS.find(r=>r.faculty_email===email&&r.gate===gate)||null;
 const isVisiting=f=>/visiting/i.test(f.designation||"");
 function sheetRoster(){
