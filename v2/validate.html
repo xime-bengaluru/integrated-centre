@@ -132,6 +132,10 @@
   .top .who{color:#4a5566 !important}
   .top .who b{color:var(--navy) !important}
   .top .who a{color:#B3161D !important}
+  /* Super admin read-only "view as Dean" */
+  body.viewonly .db, body.viewonly .cbtn, body.viewonly .flagbtn, body.viewonly .retract, body.viewonly #reopenBtn, body.viewonly .chainbar button{display:none!important}
+  .asbar{background:#FFF4E5;border-bottom:2px solid #E91F27;color:#0D1F35;font-size:16px;padding:10px 20px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+  .asbar select{font-family:inherit;font-size:16px;padding:6px 8px;border:1px solid #cdbf98;border-radius:8px;background:#fff}
 </style>
 </head>
 <body>
@@ -358,13 +362,34 @@ async function boot(email){
   const { data: drs } = await sb.from("dean_registry").select("*").eq("email",email).order("role");
   const dr = (drs && drs.length) ? Object.assign({}, drs[0], { roles: drs.map(x=>x.role) }) : null;
   if(!dr){
+    // A super admin may open any Dean's page read-only (?as=dean email); nothing can be decided from it.
+    const { data: me } = await sb.from("user_profiles").select("role").eq("email",email).maybeSingle();
+    if(me && me.role==="super_admin"){
+      const { data: all } = await sb.from("dean_registry").select("*").order("campus").order("name");
+      const want=(new URLSearchParams(location.search).get("as")||"").toLowerCase();
+      const rows=(all||[]).filter(x=>String(x.email).toLowerCase()===want);
+      const people=[]; (all||[]).forEach(x=>{ if(!people.some(p=>p.email===x.email)) people.push(x); });
+      const label=x=>x.name+" | "+x.campus+" | "+(all||[]).filter(y=>y.email===x.email).map(y=>ROLE_LABEL[y.role]||y.role).join(" and ");
+      const bar=document.createElement("div"); bar.className="asbar";
+      bar.innerHTML='<b>Super admin: view a Dean\u2019s page (read only)</b><select id="asSel"><option value="">Choose a Dean</option>'+
+        people.map(x=>'<option value="'+esc(x.email)+'"'+(String(x.email).toLowerCase()===want?' selected':'')+'>'+esc(label(x))+'</option>').join("")+'</select>'+
+        (rows.length?'<span>Decisions, sign-offs and reopening are switched off in this view.</span>':'');
+      document.body.insertBefore(bar, document.body.firstChild);
+      bar.querySelector("#asSel").addEventListener("change", ev=>{ const v=ev.target.value; location.search=v?("?as="+encodeURIComponent(v)):""; });
+      if(!rows.length){ $("#loginErr").textContent="Choose a Dean above to see their page."; return; }
+      return startAs(Object.assign({}, rows[0], { roles: rows.map(x=>x.role), viewOnly:true }));
+    }
     $("#loginErr").textContent="This surface is for campus deans. Your email is not in the dean registry.";
     const btn=$("#loginBtn"); btn.disabled=false; btn.textContent="Sign in";
     await sb.auth.signOut();
     return;
   }
+  return startAs(dr);
+}
+async function startAs(dr){
   DEAN=dr;
-  $("#whoName").textContent=DEAN.name;
+  if(DEAN.viewOnly) document.body.classList.add("viewonly");
+  $("#whoName").textContent=DEAN.name+(DEAN.viewOnly?" (viewing as super admin)":"");
   $("#whoMeta").textContent="Dean, "+DEAN.roles.map(r=>ROLE_LABEL[r]||r).join(" and ")+" | "+DEAN.campus;
   $("#campusTag").textContent=DEAN.campus+" · AY "+AY;
 
@@ -586,6 +611,7 @@ function renderDetail(){
 /* ---------- DEAN DECISIONS ---------- */
 async function chainRefresh(msg){ await loadChain(); await loadCycle(); renderDetail(); if(msg) toast(msg); }
 document.addEventListener("click", async ev=>{
+  if(DEAN&&DEAN.viewOnly) return;
   const b=ev.target.closest("[data-dec]");
   if(b){
     const st=b.dataset.dec||null; let reason=null;
@@ -615,6 +641,7 @@ document.addEventListener("click", async ev=>{
 
 /* ---------- FLAG / RETRACT / REOPEN ---------- */
 document.addEventListener("click", async e=>{
+  if(DEAN&&DEAN.viewOnly) return;
   const t=e.target;
   if(t.dataset.flagD!==undefined){
     const d=t.dataset.flagD, eid=t.dataset.flagId||null;
@@ -640,6 +667,7 @@ document.addEventListener("click", async e=>{
   }
 });
 $("#reopenBtn").addEventListener("click", async ()=>{
+  if(DEAN&&DEAN.viewOnly) return;
   const f=ROSTER.find(x=>x.email===CURRENT)||{name:CURRENT};
   if(!confirm("Reopen the "+(GATE_LABEL[GATE]||GATE)+" checkpoint for "+f.name+"? They will be able to edit and must submit again.")) return;
   const { error } = await sb.from("v2_checkpoints").update({ status:"draft", submitted_at:null, updated_at:new Date().toISOString() })
