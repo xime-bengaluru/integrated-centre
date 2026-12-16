@@ -579,14 +579,14 @@ function panelRowHtml(e){
   const r=ruleByCode(e.code);
   const cap=r&&r.points!=null?Number(r.points):null;
   const p=PANEL.find(x=>x.entry_id===e.id && x.rule_code===e.code);
-  const ref=cap!=null?('Listed '+cap+' \u00B7 provisional '+(cap/2).toFixed(1)):'No listed value';
+  const ref=cap!=null?('Eligible up to '+cap):'No listed maximum';
   if(p && p.status==="final"){
     return '<div class="panelrow final"><span class="pl">Panel value</span><b style="font-size:16px">'+Number(p.points).toFixed(1)+'</b>'+
       '<span class="chipf">final</span><span class="ref">'+esc(ref)+' \u00B7 set by '+esc(p.set_by_name||p.set_by)+(p.note?': '+esc(p.note):'')+'</span></div>';
   }
   const full=cap!=null?'<button class="ghost" data-pv-full="'+esc(e.id)+'" data-cap="'+cap+'">Full '+cap+'</button>':'';
   return '<div class="panelrow"><span class="pl">Panel value</span>'+
-    '<input class="pv" type="number" min="0" max="1000" step="0.5" id="pv-'+esc(e.id)+'" value="'+(p?Number(p.points):'')+'" placeholder="'+(cap!=null?(cap/2):'')+'">'+
+    '<input class="pv" type="number" min="0" max="'+(cap!=null?cap:1000)+'" step="0.5" id="pv-'+esc(e.id)+'" value="'+(p?Number(p.points):'')+'" placeholder="'+(cap!=null?('up to '+cap):'')+'">'+
     full+
     '<input class="pn" type="text" maxlength="200" id="pn-'+esc(e.id)+'" value="'+esc(p&&p.note||'')+'" placeholder="Reason (optional), e.g. full credit agreed at review">'+
     '<button data-pv-save="'+esc(e.id)+'">Save</button>'+
@@ -634,10 +634,10 @@ function renderDetail(){
     let bar="";
     if(d==="institution" && list.some(e=>e.code)){
       const nd=panelDrafts();
-      if(nd>0) bar='<div class="panelbar"><span><b>'+nd+' panel value'+(nd>1?'s':'')+' in draft.</b> Faculty see the half until they are submitted. They can be changed until then.</span>'+(DEAN.isDean?'<span style="color:var(--muted)">The Director, the President or Joy submits.</span>':'<button id="pvSubmit">Submit panel values</button>')+'</div>';
+      if(nd>0) bar='<div class="panelbar"><span><b>'+nd+' panel value'+(nd>1?'s':'')+' in draft.</b> Faculty see 0 for these roles until the values are submitted. They can be changed until then.</span>'+(DEAN.isDean?'<span style="color:var(--muted)">The Director, the President or Joy submits.</span>':'<button id="pvSubmit">Submit panel values</button>')+'</div>';
       else if(panelFinal()){ const f0=PANEL.find(p=>p.finalised_at)||PANEL[0];
         bar='<div class="panelbar"><span><b>Panel values submitted</b>'+(f0&&f0.finalised_at?' by '+esc(f0.finalised_by_name||f0.finalised_by)+' on '+fmtDate(f0.finalised_at):'')+'. The faculty page and totals show them.</span>'+(DEAN.isDean?'':'<button class="ghost" id="pvReopen">Reopen to change</button>')+'</div>';
-      } else bar='<div class="panelbar"><span>Set a panel value on any role below to replace the provisional half. Save as you go, then submit when the review is settled.</span></div>';
+      } else bar='<div class="panelbar"><span>Institution Building roles count only once the panel sets a value, up to each role\'s maximum. Save as you go, then submit when the review is settled.</span></div>';
     }
     card.innerHTML='<div class="dhead"><h2>'+title+'</h2><div class="dtot">'+tot.toFixed(1)+'</div></div><div class="body">'+bar+inner+'</div>';
     mount.appendChild(card);
@@ -744,7 +744,7 @@ document.addEventListener("click", async e=>{
     if(why===null) return;
     const { error } = await sb.rpc("v2_panel_reopen",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_reason:why });
     if(error){ toast(error.message); return; }
-    await panelRefresh("Panel values reopened. Faculty see the provisional half until you submit again.");
+    await panelRefresh("Panel values reopened. Those roles count 0 for the faculty member until you submit again.");
   }
 });
 

@@ -6,7 +6,7 @@
  *
  * Policy of record (Joy / CPS notes, Sep 2026): teaching floor 135; a single combined
  * floor of 90 across research + revenue + institution building in any mix (no sub-floor);
- * incentive threshold 300; Rs 1000 per point above 300; paid work excluded from the
+ * incentive threshold 300; Rs 2000 per point above 300; paid work excluded from the
  * incentive base. The live values come from the database via init(); the fallbacks below
  * match this policy so a missing value never silently reverts to an old number.
  */
@@ -76,8 +76,7 @@
     var r = ruleByCode(e.code);
     if (!r) return 0;
     if (hasPanel(e)) return Number(e.ruled_points);             // Director/President panel value for this role
-    if (r.points == null) return 0;                             // variable-range role, awaits a number
-    return Number(r.points) / 2;                                // provisional: half the cap, pending approval
+    return 0;                                                   // eligible up to the role's listed maximum; counts only once the panel sets a value
   }
 
   /* Panel values (v2_panel_values) are never trusted from the saved entries: pages strip any
@@ -115,7 +114,7 @@
     var other = r + v + i, overall = t + r + v + i;
     var target = FLOORS.TGT_ANNUAL_PLAN != null ? FLOORS.TGT_ANNUAL_PLAN : 300;
     var rateRule = RULES.find(function (x) { return x.domain === "incentive" && x.points != null; });
-    var rate = rateRule ? Number(rateRule.points) : 1000;
+    var rate = rateRule ? Number(rateRule.points) : 2000;
     var cap = FLOORS.FLR_INCENTIVE_CAP != null ? FLOORS.FLR_INCENTIVE_CAP : 450;
     var floors = {
       teaching: t >= (FLOORS.FLR_TEACHING != null ? FLOORS.FLR_TEACHING : 135),

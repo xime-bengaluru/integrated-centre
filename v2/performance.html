@@ -816,8 +816,8 @@ function openExecSummary(){
     const r=ruleByCode(e.code); const bits=[];
     if(e.detail) bits.push(e.detail);
     if(XScore.hasPanel(e)) bits.push("panel value, set by "+(e.ruled_by||"the panel")+(e.ruled_note?" ("+e.ruled_note+")":""));
-    else if(r && r.points!=null) bits.push("provisional, half of "+r.points);
-    else if(e.code) bits.push("awaits panel value");
+    else if(r && r.points!=null) bits.push("eligible up to "+r.points+", panel decides");
+    else if(e.code) bits.push("panel decides");
     return {label:r?.label||"Role", meta:bits.join(" \u00B7 "), pts:fmtPts(instScore(e))};
   });
   const goalsTxt=buildSummary(GOALS, USER.name)||"";
@@ -1108,7 +1108,7 @@ function renderInstitution(){
     const r=ruleByCode(e.code);
     const cap = r && r.points!=null ? Number(r.points) : null;
     const ruled = XScore.hasPanel(e);
-    const provLabel = !e.code ? '' : ruled ? 'panel value \u00B7 set by '+(e.ruled_by||'the panel') : (cap!=null ? 'provisional \u00B7 half of '+cap : 'provisional');
+    const provLabel = !e.code ? '' : ruled ? 'panel value \u00B7 set by '+(e.ruled_by||'the panel') : (cap!=null ? 'eligible up to '+cap+' \u00B7 panel decides' : 'panel decides');
     const row=el("div",{class:"entry inst-grid"});
     row.innerHTML=`
       <div class="fld"><label>Role or contribution</label><select data-i="${idx}" data-k="code">
@@ -1126,9 +1126,9 @@ function buildInstitutionRuling(){
   const noval = rulesBy("institution").filter(r=>r.points==null && r.unit!=="modifier");
   const box=$("#inst-ruling");
   box.style.display="block";
-  let msg = "<b>Provisional points:</b> Institution Building roles show at half their listed maximum while pending. The Director and President set the final value at your review, and it replaces the half here once they submit it.";
+  let msg = "<b>Institution Building:</b> each role shows the most it can earn. It adds to your total once the review panel sets the value for your role, which can be up to that maximum.";
   if(noval.length){
-    msg += " A few roles have a variable range and show at 0 until the panel sets a number: " + noval.map(r=>r.label).join(", ") + ".";
+    msg += " A few roles have no listed maximum, and the panel sets their value: " + noval.map(r=>r.label).join(", ") + ".";
   }
   box.innerHTML = msg;
 }
