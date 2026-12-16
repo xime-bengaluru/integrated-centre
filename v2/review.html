@@ -126,6 +126,20 @@
   .fbcard .hints b{color:var(--navy)}
   .fbcard .hints li{margin:3px 0 3px 18px}
   .fbcard .btnrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  .rtgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+  @media(max-width:760px){.rtgrid{grid-template-columns:1fr}}
+  .fbcard select,.fbcard input[type=date]{width:100%;font-family:inherit;font-size:16px;padding:9px 10px;border:1px solid #cdbf98;border-radius:8px;background:#fff}
+  .rtopts{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:4px}
+  @media(max-width:760px){.rtopts{grid-template-columns:1fr}}
+  .rtopts label{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:15px;color:#2a3546;margin:0;cursor:pointer}
+  .rtopts input{margin-top:4px;width:auto;flex:0 0 auto;padding:0;width:18px;height:18px}
+  .rtopts label span{flex:1}
+  .rosterbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .rosterbar .cnt{font-size:15px;color:var(--muted)}
+  .rosterbar button{font-family:inherit;font-size:15px;font-weight:600;padding:10px 16px;border-radius:9px;border:none;background:#C9A84C;color:#0D1F35;cursor:pointer}
+  .rosterbar button:disabled{opacity:.6;cursor:wait}
+  .chip.rt{background:#eef1f4;color:#0D1F35;margin-left:6px;font-size:12px}
+  .chip.rt.final{background:#d3ead9;color:#0f6b4b}
   .fbcard button{font-size:15px;padding:9px 16px;border-radius:8px;cursor:pointer;border:1px solid #0D1F35;background:#0D1F35;color:#fff}
   .fbcard button.gold{background:#C9A84C;border-color:#C9A84C;color:#0D1F35;font-weight:600}
   .fbcard button.ghost{background:none;color:#0D1F35}
@@ -210,8 +224,9 @@
   <div class="wrap content">
     <div id="rosterView">
       <div class="card">
+        <div class="rosterbar"><span class="cnt" id="rtCount"></span><button id="xlBtn">Download appraisal sheet (Excel)</button></div>
         <table class="roster">
-          <thead><tr><th>Faculty</th><th>Status</th><th>Review</th><th style="text-align:right">Overall</th><th style="text-align:right">Last updated</th></tr></thead>
+          <thead><tr><th>Faculty</th><th>Status</th><th>Review</th><th>Panel rating</th><th style="text-align:right">Overall</th><th style="text-align:right">Last updated</th></tr></thead>
           <tbody id="rosterBody"></tbody>
         </table>
       </div>
@@ -224,6 +239,7 @@
           <div id="planSummary"></div>
           <div id="detStatus"></div>
           <div id="detDomains"></div>
+          <div id="rateCard"></div>
           <div id="fbCard"></div>
         </div>
         <div class="rail">
@@ -260,7 +276,7 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const AY = "2026-27";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-let DEAN=null, RULES=[], FLOORS={}, GATES={}, ROSTER=[], CPS={}, FLAGS=[], REVIEWS=[];
+let DEAN=null, RULES=[], FLOORS={}, GATES={}, ROSTER=[], CPS={}, FLAGS=[], REVIEWS=[], RATINGS=[];
 let GATE="interim", CURRENT=null, CSTATE=null, CSTATUS="draft", CSUB=null;
 const GATE_ORDER=["plan","interim","final"];
 const GATE_LABEL={ plan:"July plan", interim:"December interim", final:"April final" };
@@ -427,7 +443,7 @@ async function boot(email){
   const { data: gc } = await sb.from("evaluation_gate_config").select("gate,opens_on,closes_on,is_open").eq("academic_year",AY);
   GATES={}; (gc||[]).forEach(g=>{ if(GATE_ORDER.indexOf(g.gate)>=0) GATES[g.gate]=g; });
 
-  const { data: fac } = await sb.from("faculty_master").select("name,email,designation").eq("campus",DEAN.campus).eq("active",true).order("name");
+  const { data: fac } = await sb.from("faculty_master").select("name,email,designation,emp_id,appraisal_title,appraisal_order").eq("campus",DEAN.campus).eq("active",true).order("name");
   ROSTER=fac||[];
 
   await loadCycle();
@@ -445,6 +461,8 @@ async function loadCycle(){
   REVIEWS=rv||[];
   const { data: pa } = await sb.from("v2_panel_values").select("*").eq("academic_year",AY);
   PANEL_ALL=pa||[];
+  const { data: ra } = await sb.from("v2_panel_ratings").select("*").eq("academic_year",AY);
+  RATINGS=ra||[];
 }
 let PANEL=[], PANEL_ALL=[], FB=null, CGOALS=null, DECS=[], CRR=null, CAMPUS_DEANS=[];
 const ROLE_LABEL={ academics:"Academics", research:"Research", ep:"EP", student_affairs:"Student Affairs" };
@@ -484,11 +502,15 @@ function renderRoster(){
       '<td>'+(rv?'<span class="chip reviewed">reviewed</span>':'<span class="chip none">pending</span>')+
         (function(){ const pr=panelFor(f.email,GATE); if(!pr.length) return ""; const dr=pr.some(x=>x.status==="draft");
           return '<span class="chip '+(dr?'pdraft':'pfinal')+'">panel '+(dr?'draft':'final')+'</span>'; })()+'</td>'+
+      '<td>'+rtCell(f.email)+'</td>'+
       '<td class="num" style="text-align:right">'+ov+'</td>'+
       '<td style="text-align:right;font-size:13px;color:var(--muted)">'+up+'</td>';
     tb.appendChild(tr);
   });
-  if(!ROSTER.length) tb.innerHTML='<tr><td colspan="5" class="empty">No active faculty found for '+esc(DEAN.campus)+'.</td></tr>';
+  if(!ROSTER.length) tb.innerHTML='<tr><td colspan="6" class="empty">No active faculty found for '+esc(DEAN.campus)+'.</td></tr>';
+  const sheet=sheetRoster(), done=sheet.filter(f=>{ const r=ratingFor(f.email,GATE); return r&&r.status==="final"; }).length,
+        drafts=sheet.filter(f=>{ const r=ratingFor(f.email,GATE); return r&&r.status==="draft"; }).length;
+  $("#rtCount").textContent="Panel ratings for "+GATE_LABEL[GATE]+": "+done+" final, "+drafts+" draft, "+(sheet.length-done-drafts)+" not rated, of "+sheet.length+" faculty (visiting faculty excluded)";
 }
 document.addEventListener("click", e=>{
   const row=e.target.closest("tr.frow");
@@ -525,6 +547,7 @@ async function openDetail(email){
   await loadPanel();
   await loadFeedback();
   await loadChain();
+  renderRating();
   renderDetail();
   $("#rosterView").style.display="none"; $("#detailView").style.display="block";
   window.scrollTo(0,0);
@@ -779,6 +802,139 @@ document.addEventListener("click", async ev=>{
     await loadChain(); renderDetail(); toast("Approval reopened");
   }
 });
+
+/* ---------- PANEL RATING (President's appraisal sheet) ---------- */
+const RT_SCALE=["Below Expectations","Meeting Expectations","Exceeding Expectations","Needs More Time to Assess"];
+const RT_REMARKS=["Strong teaching & student feedback","Active research & publication output","Key institutional / administrative contribution","Consistent delivery; on track","Needs improvement in research / publications","Needs improvement in teaching / student engagement","Recently joined; review at annual cycle","Recommended for additional responsibility"];
+const RT_SHORT={ "Below Expectations":"Below", "Meeting Expectations":"Meeting", "Exceeding Expectations":"Exceeding", "Needs More Time to Assess":"More time" };
+const ratingFor=(email,gate)=>RATINGS.find(r=>r.faculty_email===email&&r.gate===gate)||null;
+const isVisiting=f=>/visiting/i.test(f.designation||"");
+function sheetRoster(){
+  return ROSTER.filter(f=>!isVisiting(f)).slice().sort((a,b)=>{
+    const ao=a.appraisal_order==null?9999:a.appraisal_order, bo=b.appraisal_order==null?9999:b.appraisal_order;
+    return ao!==bo ? ao-bo : String(a.name).localeCompare(String(b.name));
+  });
+}
+function rtCell(email){
+  const f=ROSTER.find(x=>x.email===email)||{};
+  if(isVisiting(f)) return '<span class="dg">visiting</span>';
+  const r=ratingFor(email,GATE);
+  if(!r||(!r.performance&&!r.potential)) return '<span class="chip none">not rated</span>';
+  return '<span class="chip rt'+(r.status==="final"?" final":"")+'" title="Performance / Potential">'+esc(RT_SHORT[r.performance]||"?")+' / '+esc(RT_SHORT[r.potential]||"?")+'</span>'+
+         (r.status==="final"?'':'<span class="chip pdraft" style="margin-left:6px">draft</span>');
+}
+function renderRating(){
+  const m=$("#rateCard"); if(!m) return;
+  if(!CURRENT){ m.innerHTML=""; return; }
+  const f=ROSTER.find(x=>x.email===CURRENT)||{name:CURRENT};
+  let h='<div class="fbcard"><h2>Panel rating for the appraisal sheet</h2><div class="sub">Performance, potential and remarks for the President’s review sheet. Not shown to the faculty member. Deans save a draft; the Director, the President or Joy finalise it.</div>';
+  if(isOwn()){ m.innerHTML=h+'<p class="sub">This is your own record. The rest of the panel rates it.</p></div>'; return; }
+  if(isVisiting(f)){ m.innerHTML=h+'<p class="sub">Visiting faculty are not on the appraisal sheet.</p></div>'; return; }
+  const r=ratingFor(CURRENT,GATE)||{};
+  const fin=r.status==="final", ro=fin&&DEAN.isDean;
+  const opt=(v)=>'<option value="">Choose</option>'+RT_SCALE.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join("");
+  const today=new Date().toISOString().slice(0,10);
+  h+='<div class="rtgrid">'+
+     '<div><label for="rtDate">Review date</label><input type="date" id="rtDate" value="'+esc(r.review_date||today)+'"'+(ro?' disabled':'')+'></div>'+
+     '<div><label for="rtPerf">Performance</label><select id="rtPerf"'+(ro?' disabled':'')+'>'+opt(r.performance)+'</select></div>'+
+     '<div><label for="rtPot">Potential</label><select id="rtPot"'+(ro?' disabled':'')+'>'+opt(r.potential)+'</select></div></div>'+
+     '<label>Standard remarks (pick any)</label><div class="rtopts">'+
+     RT_REMARKS.map((x,i)=>'<label><input type="checkbox" data-rt-rem="'+i+'"'+((r.remarks||[]).indexOf(x)>=0?' checked':'')+(ro?' disabled':'')+'><span>'+esc(x)+'</span></label>').join("")+'</div>'+
+     '<label for="rtText">Other remarks (optional)</label><textarea id="rtText" maxlength="600" style="min-height:70px"'+(ro?' disabled':'')+' placeholder="Anything the standard remarks do not cover">'+esc(r.remark_text||"")+'</textarea>'+
+     '<div class="btnrow">';
+  if(!ro){
+    h+='<button id="rtSave">'+(fin?'Reopen and save as draft':'Save draft')+'</button>';
+    if(!DEAN.isDean) h+='<button class="gold" id="rtFinal">'+(fin?'Save final':'Finalise rating')+'</button>';
+    else h+='<span class="sub" style="margin:0">The Director, the President or Joy finalise it.</span>';
+  }
+  if(r.status) h+='<span class="state '+(fin?'r':'d')+'">'+(fin?'final':'draft')+'</span><span class="sub" style="margin:0">'+
+     (fin?('finalised by '+esc(r.finalised_by_name||r.finalised_by)+' on '+fmtDate(r.finalised_at)):('saved by '+esc(r.set_by_name||r.set_by)+' on '+fmtDate(r.set_at)))+'</span>';
+  m.innerHTML=h+'</div></div>';
+}
+document.addEventListener("click", async e=>{
+  if(e.target.id!=="rtSave" && e.target.id!=="rtFinal") return;
+  const fin=e.target.id==="rtFinal";
+  const perf=$("#rtPerf").value||null, pot=$("#rtPot").value||null;
+  if(fin && (!perf||!pot)){ toast("Choose both Performance and Potential before finalising"); return; }
+  const rem=[...document.querySelectorAll("[data-rt-rem]")].filter(x=>x.checked).map(x=>RT_REMARKS[Number(x.dataset.rtRem)]);
+  e.target.disabled=true;
+  const { error } = await sb.rpc("v2_rating_set",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_performance:perf, p_potential:pot,
+     p_remarks:rem, p_remark_text:$("#rtText").value||"", p_review_date:$("#rtDate").value||null, p_final:fin });
+  e.target.disabled=false;
+  if(error){ toast(error.message); return; }
+  const { data } = await sb.from("v2_panel_ratings").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE).maybeSingle();
+  RATINGS=RATINGS.filter(x=>!(x.faculty_email===CURRENT&&x.gate===GATE)).concat(data?[data]:[]);
+  renderRating(); toast(fin?"Rating finalised":"Rating saved as draft");
+});
+
+/* Excel download: fills the President's template (assets/templates/appraisal-review-template.xlsx). */
+function loadScript(src){ return new Promise((ok,bad)=>{ const t=document.createElement("script"); t.src=src; t.onload=ok; t.onerror=()=>bad(new Error("Could not load "+src)); document.head.appendChild(t); }); }
+const SHEET_SUB={ plan:"Goal-Setting Review | July 2026", interim:"Mid-Year Faculty Appraisal | December 2026", final:"Annual Faculty Appraisal | April 2027" };
+async function downloadAppraisal(){
+  const btn=$("#xlBtn"); btn.disabled=true; const was=btn.textContent; btn.textContent="Preparing…";
+  try{
+    if(!window.ExcelJS) await loadScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+    await loadCycle();
+    const [{ data: rr }, { data: fb }] = await Promise.all([
+      sb.from("v2_record_review").select("faculty_email,director_status,dean_signoffs").eq("academic_year",AY).eq("gate",GATE),
+      sb.from("v2_review_feedback").select("faculty_email,doing_well,more_expected,status").eq("academic_year",AY).eq("gate",GATE)
+    ]);
+    const RR={}; (rr||[]).forEach(x=>RR[x.faculty_email]=x);
+    const FBM={}; (fb||[]).forEach(x=>FBM[x.faculty_email]=x);
+    const res=await fetch("/assets/templates/appraisal-review-template.xlsx",{cache:"no-store"});
+    if(!res.ok) throw new Error("Template not found");
+    const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await res.arrayBuffer());
+    const ws=wb.getWorksheet("Performance Appraisal Review"), pc=wb.getWorksheet("Points context");
+    // ExcelJS sorts cell addresses as text (F10 before F5) and writes overlapping dropdown ranges, which Excel
+    // then offers to repair. Give it the two whole ranges instead.
+    const dvm=ws.dataValidations.model, dvRating=dvm.F5, dvRemark=dvm.H5;
+    ws.dataValidations.model={};
+    if(dvRating) ws.dataValidations.model["F5:G84"]=dvRating;
+    if(dvRemark) ws.dataValidations.model["H5:H84"]=dvRemark;
+    const list=sheetRoster(), camp=String(DEAN.campus||"");
+    if(list.length>80) throw new Error("More than 80 faculty: the template has room for 80.");
+    ws.getCell("A1").value="XIME "+camp.toUpperCase()+" | PERFORMANCE APPRAISAL REVIEW MEETING";
+    ws.getCell("A2").value=(SHEET_SUB[GATE]||GATE)+" | Academic Cycle 2026–2027 | "+camp+" ("+list.length+" Active Faculty)";
+    pc.getCell("A1").value="XIME "+camp.toUpperCase()+" | X-HUB POINTS CONTEXT";
+    pc.getCell("A2").value=(SHEET_SUB[GATE]||GATE)+" | points as recorded on X-Hub on "+fmtDate(new Date());
+    const fmtD=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"";
+    const yn=b=>b==null?"":(b?"Met":"Not met");
+    list.forEach((f,i)=>{
+      const r=ratingFor(f.email,GATE)||{}, row=5+i;
+      const rem=(r.remarks||[]).slice(); if(r.remark_text) rem.push(r.remark_text);
+      let remTxt=rem.join("; "); if(r.status==="draft" && (r.performance||r.potential||remTxt)) remTxt="Draft: "+remTxt;
+      const v=[i+1, f.emp_id||"", fmtD(r.review_date), f.name, f.appraisal_title||f.designation||"", r.performance||null, r.potential||null, remTxt||null];
+      v.forEach((x,c)=>{ ws.getRow(row).getCell(c+1).value=x; });
+      const lines=Math.max(1, Math.ceil(String(remTxt||"").length/42), Math.ceil(String(v[4]).length/46));
+      ws.getRow(row).height=Math.max(ws.getRow(row).height||22, 15*lines+6);
+      ws.getRow(row).getCell(8).alignment=Object.assign({}, ws.getRow(row).getCell(8).alignment||{}, {wrapText:true, vertical:"middle"});
+      const cp=CPS[f.email+"|"+GATE], t=(cp&&cp.totals)||{};
+      const num=x=>x==null||x===""?null:Math.round(Number(x)*10)/10;
+      const other=t.other!=null?t.other:(t.research!=null?(Number(t.research||0)+Number(t.revenue||0)+Number(t.institution||0)):null);
+      const ap=RR[f.email], fbr=FBM[f.email];
+      const appr=ap?(ap.director_status==="approved"?"Approved":ap.director_status==="returned_to_dean"?"With Deans":"In review"):(cp?"In review":"");
+      const prow=pc.getRow(row);
+      [i+1, f.emp_id||"", f.name, cp?(cp.status||"draft"):"no record", num(t.teaching), num(other), num(t.overall),
+       cp?yn(Number(t.teaching||0)>=135):"", cp?yn(Number(other||0)>=90):"", appr,
+       fbr?fbr.doing_well||"":"", fbr?fbr.more_expected||"":"", fbr?(fbr.status==="released"?"Released":"Draft"):""].forEach((x,c)=>{
+        const cell=prow.getCell(c+1); cell.value=x;
+        cell.style=JSON.parse(JSON.stringify(ws.getRow(row).getCell(c<2?c+1:(c===2?4:8)).style||{}));
+        if(c>=10) cell.alignment=Object.assign({},cell.alignment||{},{wrapText:true,vertical:"top"});
+        if(c>=4&&c<=6) cell.alignment=Object.assign({},cell.alignment||{},{horizontal:"right"});
+        if(c===3||(c>=7&&c<=9)||c===12) cell.alignment=Object.assign({},cell.alignment||{},{horizontal:"center"});
+      });
+    });
+    for(let r=5+list.length;r<=84;r++){ ws.getRow(r).hidden=true; pc.getRow(r).hidden=true; }
+    const buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    a.download="XIME_"+camp.replace(/\s+/g,"_")+"_Appraisal_Review_"+(GATE_LABEL[GATE]||GATE).replace(/\s+/g,"_")+"_"+new Date().toISOString().slice(0,10)+".xlsx";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    renderRoster(); toast("Appraisal sheet downloaded");
+  }catch(err){ toast(err.message||"Download failed"); }
+  btn.disabled=false; btn.textContent=was;
+}
+document.addEventListener("click", e=>{ if(e.target.id==="xlBtn") downloadAppraisal(); });
 
 /* ---------- FEEDBACK TO FACULTY ---------- */
 document.addEventListener("click", async e=>{
