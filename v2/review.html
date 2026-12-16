@@ -140,6 +140,30 @@
   .rosterbar button:disabled{opacity:.6;cursor:wait}
   .chip.rt{background:#eef1f4;color:#0D1F35;margin-left:6px;font-size:12px}
   .chip.rt.final{background:#d3ead9;color:#0f6b4b}
+  #printSheet{display:none}
+  @media print{
+    @page{size:A4 landscape;margin:12mm}
+    html,body{background:#fff!important}
+    body>*:not(#printSheet){display:none!important}
+    #printSheet{display:block;font-family:inherit;color:#0D1F35;font-size:16px}
+    #printSheet .ph{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #E91F27;padding-bottom:10px;margin-bottom:14px}
+    #printSheet .ph svg{height:34px;width:auto}
+    #printSheet h1{font-size:24px;margin:0 0 4px}
+    #printSheet .meta{font-size:16px;color:#4a5568}
+    #printSheet table{width:100%;border-collapse:collapse;font-size:16px;table-layout:fixed}
+    #printSheet td{overflow-wrap:anywhere}
+    #printSheet th{background:#0D1F35;color:#fff;text-align:left;padding:6px 6px;line-height:1.2;font-size:15px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #printSheet td{padding:5px 6px;border-bottom:1px solid #d9dee5;vertical-align:top;line-height:1.3}
+    #printSheet tr:nth-child(even) td{background:#f6f8fb;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #printSheet td.n,#printSheet th.n{text-align:right;white-space:nowrap}
+    #printSheet .miss{color:#b91c1c;font-weight:600}
+    #printSheet .ok{color:#0f6b4b;font-weight:600}
+    #printSheet .sum{display:flex;gap:28px;margin:0 0 14px;font-size:16px}
+    #printSheet .sum b{font-size:20px;display:block}
+    #printSheet h2{font-size:18px;margin:22px 0 6px}
+    #printSheet .foot{margin-top:16px;font-size:14px;color:#4a5568}
+    #printSheet tr{page-break-inside:avoid}
+  }
   .fbcard button{font-size:15px;padding:9px 16px;border-radius:8px;cursor:pointer;border:1px solid #0D1F35;background:#0D1F35;color:#fff}
   .fbcard button.gold{background:#C9A84C;border-color:#C9A84C;color:#0D1F35;font-weight:600}
   .fbcard button.ghost{background:none;color:#0D1F35}
@@ -224,7 +248,7 @@
   <div class="wrap content">
     <div id="rosterView">
       <div class="card">
-        <div class="rosterbar"><span class="cnt" id="rtCount"></span><button id="xlBtn">Download appraisal sheet (Excel)</button></div>
+        <div class="rosterbar"><span class="cnt" id="rtCount"></span><span style="display:flex;gap:10px;flex-wrap:wrap"><button id="prBtn" style="background:#0D1F35;color:#fff">Print submitted summary</button><button id="xlBtn">Download appraisal sheet (Excel)</button></span></div>
         <table class="roster">
           <thead><tr><th>Faculty</th><th>Status</th><th>Review</th><th>Panel rating</th><th style="text-align:right">Overall</th><th style="text-align:right">Last updated</th></tr></thead>
           <tbody id="rosterBody"></tbody>
@@ -938,6 +962,49 @@ async function downloadAppraisal(){
   btn.disabled=false; btn.textContent=was;
 }
 document.addEventListener("click", e=>{ if(e.target.id==="xlBtn") downloadAppraisal(); });
+
+const fmtShort=d=>d?new Date(d).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"";
+/* Printable summary of everyone who has submitted for the selected gate, for the campus in view. */
+async function printSummary(){
+  const btn=$("#prBtn"); btn.disabled=true;
+  try{
+    await loadCycle();
+    const { data: rr } = await sb.from("v2_record_review").select("faculty_email,director_status,dean_signoffs").eq("academic_year",AY).eq("gate",GATE);
+    const RR={}; (rr||[]).forEach(x=>RR[x.faculty_email]=x);
+    const rows=sheetRoster().concat(ROSTER.filter(isVisiting));
+    const sub=rows.filter(f=>{ const c=CPS[f.email+"|"+GATE]; return c&&c.status==="submitted"; })
+                  .sort((a,b)=>Number((CPS[b.email+"|"+GATE].totals||{}).overall||0)-Number((CPS[a.email+"|"+GATE].totals||{}).overall||0));
+    const notSub=rows.filter(f=>!sub.includes(f) && (!isVisiting(f) || CPS[f.email+"|"+GATE]));
+    const n=x=>x==null||x===""?"":(Math.round(Number(x)*10)/10).toLocaleString("en-IN");
+    const fl=b=>b?'<span class="ok">Met</span>':'<span class="miss">Not met</span>';
+    const appr=f=>{ const a=RR[f.email]; if(a&&a.director_status==="approved") return "Approved";
+      if(a&&a.director_status==="returned_to_dean") return "With Deans";
+      const so=a&&a.dean_signoffs?Object.keys(a.dean_signoffs).length:0;
+      if(so) return so+" sign-off"+(so>1?"s":"");
+      return REVIEWS.some(r=>r.faculty_email===f.email&&r.gate===GATE)?"Reviewed":"Awaiting"; };
+    const met=sub.filter(f=>{ const t=CPS[f.email+"|"+GATE].totals||{}; return Number(t.teaching||0)>=135 && Number(t.other||0)>=90; }).length;
+    const over=sub.filter(f=>Number((CPS[f.email+"|"+GATE].totals||{}).overall||0)>=300).length;
+    const logo=($(".top .wordmark")||{}).outerHTML||"";
+    let h='<div class="ph"><div><h1>Faculty performance summary: '+esc(GATE_LABEL[GATE]||GATE)+'</h1>'+
+      '<div class="meta">XIME '+esc(DEAN.campus||"")+' | Academic year '+esc(AY)+' | Printed '+fmtDate(new Date())+' by '+esc(DEAN.name||"")+'</div></div>'+logo+'</div>'+
+      '<div class="sum"><div><b>'+sub.length+'</b>submitted</div><div><b>'+notSub.length+'</b>not yet submitted</div><div><b>'+met+'</b>meet both floors</div><div><b>'+over+'</b>at 300 points or more</div></div>'+
+      '<table><colgroup><col style="width:3.5%"><col style="width:15%"><col style="width:17%"><col style="width:7%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7%"><col style="width:5%"><col style="width:7%"><col style="width:6%"><col style="width:6%"><col style="width:11.5%"></colgroup><thead><tr><th>#</th><th>Faculty</th><th>Designation</th><th>Date</th><th class="n">Teaching</th><th class="n">Research</th><th class="n">Revenue</th><th class="n">IB</th><th class="n">Overall</th><th>Floor 135</th><th>Floor 90</th><th>Review</th></tr></thead><tbody>';
+    sub.forEach((f,i)=>{ const c=CPS[f.email+"|"+GATE], t=c.totals||{};
+      h+='<tr><td>'+(i+1)+'</td><td><b>'+esc(f.name)+'</b></td><td>'+esc(f.appraisal_title||f.designation||"")+'</td><td>'+fmtShort(c.submitted_at||c.updated_at)+'</td>'+
+         '<td class="n">'+n(t.teaching)+'</td><td class="n">'+n(t.research)+'</td><td class="n">'+n(t.revenue)+'</td><td class="n">'+n(t.institution)+'</td><td class="n"><b>'+n(t.overall)+'</b></td>'+
+         '<td>'+fl(Number(t.teaching||0)>=135)+'</td><td>'+fl(Number(t.other||0)>=90)+'</td><td>'+esc(appr(f))+'</td></tr>'; });
+    if(!sub.length) h+='<tr><td colspan="12">No submissions yet for this gate.</td></tr>';
+    h+='</tbody></table>';
+    if(notSub.length) h+='<h2>Not yet submitted ('+notSub.length+')</h2><p style="margin:0;line-height:1.6">'+
+      notSub.map(f=>{ const c=CPS[f.email+"|"+GATE]; return esc(f.name)+(c?' (draft)':' (not started)'); }).join("; ")+'</p>';
+    h+='<div class="foot">Points as recorded on X-Hub when each record was submitted. Institution Building counts only values the panel has set. IB = institution building. Floor 135 = teaching; floor 90 = research + revenue + IB together. Visiting faculty are listed only if they have a record. Confidential: for the review panel.</div>';
+    let ps=$("#printSheet"); if(!ps){ ps=document.createElement("div"); ps.id="printSheet"; document.body.appendChild(ps); }
+    ps.innerHTML=h;
+    setTimeout(()=>window.print(),150);
+  }catch(err){ toast(err.message||"Could not prepare the summary"); }
+  btn.disabled=false;
+}
+document.addEventListener("click", e=>{ if(e.target.id==="prBtn") printSummary(); });
 
 /* ---------- FEEDBACK TO FACULTY ---------- */
 document.addEventListener("click", async e=>{
