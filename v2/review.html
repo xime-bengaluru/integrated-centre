@@ -884,6 +884,9 @@ async function downloadAppraisal(){
     const res=await fetch("/assets/templates/appraisal-review-template.xlsx",{cache:"no-store"});
     if(!res.ok) throw new Error("Template not found");
     const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await res.arrayBuffer());
+    // ExcelJS writes <pageSetUpPr> before <outlinePr> in each sheet header, the reverse of the order Excel
+    // requires, and Excel then offers to repair the file. The template uses no outline grouping, so drop it.
+    wb.worksheets.forEach(w=>{ if(w.properties) delete w.properties.outlineProperties; });
     const ws=wb.getWorksheet("Performance Appraisal Review"), pc=wb.getWorksheet("Points context");
     // ExcelJS sorts cell addresses as text (F10 before F5) and writes overlapping dropdown ranges, which Excel
     // then offers to repair. Give it the two whole ranges instead.
