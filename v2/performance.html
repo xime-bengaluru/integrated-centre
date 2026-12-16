@@ -154,6 +154,10 @@
   .disclaim{font-size:12px;color:var(--muted);text-align:center;padding:0 0 40px}
   .g.locked{opacity:.5}
   .gatebanner{margin:16px 0 0;background:var(--amber);border:1px solid var(--amberline);border-radius:10px;padding:11px 15px;font-size:14px;color:#6b5720}
+  .chainmine{margin:16px 0 0;padding:14px 18px;font-size:16px;border-left:4px solid}
+  .chainmine.ok{background:#e6f2ea;color:#0f6b4b;border-color:#0f7d5b}.chainmine.ret{background:#fdf1e6;color:#8a4b12;border-color:#c77b1c}
+  .mydec{font-size:14px;padding:6px 10px;border-radius:7px;margin:4px 0}
+  .mydec.ok{background:#e6f2ea;color:#0f6b4b}.mydec.no{background:#fbe9ea;color:#8f1d22}.mydec.ret{background:#fdf1e6;color:#8a4b12}.mydec.dir{background:#e8eef6;color:#1d3c66}
   .fbmine{margin:16px 0 0;background:#fff;border:1px solid var(--line);border-left:4px solid #E91F27;padding:18px 20px}
   .fbmine h3{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--navy);margin:0 0 2px}
   .fbmine .sub{font-size:14px;color:var(--muted)}
@@ -299,6 +303,7 @@
   </div>
 
   <div class="wrap"><div id="gateBanner" class="gatebanner" style="display:none"></div></div>
+  <div class="wrap"><div id="chainMine"></div></div>
   <div class="wrap"><div id="fbMine"></div></div>
 
   <div class="wrap layout">
@@ -644,6 +649,7 @@ async function loadCheckpoint(){
     panelRows=pv||[];
   }
   XScore.applyPanel(STATE, panelRows);
+  await loadMyChain();
   await loadMyFeedback();
   EDITABLE = gateOpen(GATE) && STATUS!=="submitted";
   if(GATE==="plan"){
@@ -747,6 +753,38 @@ $("#submitBtn").addEventListener("click", async ()=>{
 
 /* ---------- EXECUTIVE SUMMARY ---------- */
 function rupeeSafe(n){ try{ return rupee(n); }catch(_){ return "Rs "+Math.round(n||0).toLocaleString("en-IN"); } }
+let MYDECS=[], MYRR=null;
+async function loadMyChain(){
+  const { data: dc } = await sb.from("v2_entry_decisions").select("entry_id,entry_code,domain,dean_status,dean_reason,dean_by_name,director_status,director_points,director_reason,director_by_name")
+    .eq("faculty_email",USER.email).eq("academic_year",AY).eq("gate",GATE);
+  MYDECS=dc||[];
+  const { data: rr } = await sb.from("v2_record_review").select("*").eq("faculty_email",USER.email).eq("academic_year",AY).eq("gate",GATE).maybeSingle();
+  MYRR=rr||null;
+  XScore.applyDecisions(STATE, MYDECS);
+  renderChainBanner();
+}
+function decHtml(e){
+  const d=(MYDECS||[]).find(x=>x.entry_id===e.id); if(!d) return "";
+  let h="";
+  if(d.director_status==="modified") h+='<div class="mydec dir" style="grid-column:1 / -1">Final: <b>'+Number(d.director_points).toFixed(1)+' points</b>, set by '+esc(d.director_by_name||"the Director")+(d.director_reason?': '+esc(d.director_reason):'')+'</div>';
+  else if(d.director_status==="accepted") h+='<div class="mydec ok" style="grid-column:1 / -1">Accepted by '+esc(d.director_by_name||"the Director")+'</div>';
+  else if(d.dean_status==="accepted") h+='<div class="mydec ok" style="grid-column:1 / -1">Accepted by '+esc(d.dean_by_name||"the Dean")+'</div>';
+  else if(d.dean_status==="denied") h+='<div class="mydec no" style="grid-column:1 / -1">Not accepted by '+esc(d.dean_by_name||"the Dean")+(d.dean_reason?': '+esc(d.dean_reason):'')+'. Counts 0 unless the Director decides otherwise.</div>';
+  else if(d.dean_status==="returned") h+='<div class="mydec ret" style="grid-column:1 / -1">To fix: '+esc(d.dean_reason||"")+' ('+esc(d.dean_by_name||"Dean")+')</div>';
+  return h;
+}
+function renderChainBanner(){
+  const m=document.getElementById("chainMine"); if(!m) return;
+  let h="";
+  if(MYRR && MYRR.director_status==="approved") h='<div class="chainmine ok"><b>Final points approved</b> by '+esc(MYRR.director_by_name||"the Director")+' on '+fmtDate(String(MYRR.director_at||"").slice(0,10))+'. This record is now closed.</div>';
+  else if(MYRR && MYRR.returned_at && SUBMITTED_AT==null){
+    const ret=(MYDECS||[]).filter(x=>x.dean_status==="returned").length;
+    h='<div class="chainmine ret"><b>Sent back for correction</b> by '+esc(MYRR.returned_by_name||"your Dean")+' on '+fmtDate(String(MYRR.returned_at).slice(0,10))+(MYRR.faculty_return_note?': '+esc(MYRR.faculty_return_note):'')+
+      (ret?'<br>'+ret+' entr'+(ret>1?'ies are':'y is')+' marked "To fix" below.':'')+' Please correct and submit again.</div>';
+  }
+  m.innerHTML=h;
+}
+
 let MYFB=null;
 async function loadMyFeedback(){
   const { data } = await sb.from("v2_review_feedback").select("doing_well,more_expected,actions,released_by_name,released_by,released_at,acknowledged_at")
@@ -997,7 +1035,7 @@ function renderTeaching(){
         <div class="fld"><label>Repeat</label><select data-i="${idx}" data-k="repeat">
           <option value="no" ${!e.repeat?"selected":""}>No</option>
           <option value="yes" ${e.repeat?"selected":""}>Yes</option></select></div>
-        <div class="row2"><span class="score">${sc.toFixed(1)}</span><button class="rm" data-rm-t="${idx}">Remove</button></div>
+        ${decHtml(e)}<div class="row2"><span class="score">${sc.toFixed(1)}</span><button class="rm" data-rm-t="${idx}">Remove</button></div>
       </div>
 
       <div class="tsec">
@@ -1062,7 +1100,7 @@ function renderResearch(){
         ${["1","2","3","4","5"].map(a=>`<option value="${a}" ${e.authors===a?"selected":""}>${a}</option>`).join("")}</select></div>
       <div class="fld"><label>Your position</label><select data-i="${idx}" data-k="pos">
         ${["1","2","3","4","5"].map(p=>`<option value="${p}" ${e.pos===p?"selected":""}>${p}</option>`).join("")}</select></div>
-      <div class="row2"><span class="score">${sc.toFixed(1)}${prov?'<span class="prov">provisional</span>':''}</span>
+      ${decHtml(e)}<div class="row2"><span class="score">${sc.toFixed(1)}${prov?'<span class="prov">provisional</span>':''}</span>
         <span><button class="flag" data-flag-d="research" data-flag-l="${(ruleByCode(e.code)?.label||'entry').replace(/"/g,'&quot;')}">flag</button>
         <button class="rm" data-rm-r="${idx}">Remove</button></span></div>`;
     list.appendChild(row);
@@ -1094,7 +1132,7 @@ function renderRevenue(){
         </div>
         <div class="mnote" style="margin-top:6px">Paid work still counts toward your floors. Only the paid share is removed from the incentive calculation, so the same money is not counted twice.</div>
       </div>`:""}
-      <div class="row2"><span class="score">${sc.toFixed(1)}${prov?'<span class="prov">provisional</span>':''}</span><button class="rm" data-rm-v="${idx}">Remove</button></div>`;
+      ${decHtml(e)}<div class="row2"><span class="score">${sc.toFixed(1)}${prov?'<span class="prov">provisional</span>':''}</span><button class="rm" data-rm-v="${idx}">Remove</button></div>`;
     list.appendChild(row);
   });
   $("#tot-revenue").textContent = STATE.revenue.reduce((s,e)=>s+revScore(e),0).toFixed(1);
@@ -1114,7 +1152,7 @@ function renderInstitution(){
       <div class="fld"><label>Role or contribution</label><select data-i="${idx}" data-k="code">
         <option value="">Select...</option>${optionList(rr, e.code)}</select></div>
       <div class="fld" style="grid-column:1 / -1"><label>Brief description (what, for whom)</label><input data-i="${idx}" data-k="detail" type="text" maxlength="140" value="${esc(e.detail||"")}" placeholder="e.g. automated asset tracking workflow, Digii and Meritto integration"></div>
-      <div class="row2"><span class="score">${sc.toFixed(1)}${provLabel?'<span class="prov'+(ruled?' ruled':'')+'">'+provLabel+'</span>':''}</span>
+      ${decHtml(e)}<div class="row2"><span class="score">${sc.toFixed(1)}${provLabel?'<span class="prov'+(ruled?' ruled':'')+'">'+provLabel+'</span>':''}</span>
         <span><button class="flag" data-flag-d="institution" data-flag-l="${(ruleByCode(e.code)?.label||'role').replace(/"/g,'&quot;')}">flag</button>
         <button class="rm" data-rm-i="${idx}">Remove</button></span></div>`;
     list.appendChild(row);

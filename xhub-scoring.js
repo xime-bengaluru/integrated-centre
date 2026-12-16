@@ -30,6 +30,7 @@
   function isProvisional(code) { var r = ruleByCode(code); return !r || r.status !== "ratified" || r.points == null; }
 
   function teachScore(e) {
+    var o = decided(e); if (o != null) return o;
     // Anchor faculty on a 3-credit course is a flat 15, per handbook.
     if (e.anchor === "yes" && e.credit === "3") return ptsOr("TCH_ANCHOR", 15);
     var normalBase = ptsOr(CREDIT_CODE[e.credit] || "", BASE_FB[e.credit] != null ? BASE_FB[e.credit] : 0);
@@ -61,18 +62,21 @@
   }
 
   function resScore(e) {
+    var o = decided(e); if (o != null) return o;
     var share = authorShare(e.authors, e.pos, e.collab);
     if (share == null) return 0;
     return pts(e.code) * share;
   }
 
   function revScore(e) {
+    var o = decided(e); if (o != null) return o;
     var s = (Number(e.amount) / 10000) * pts(e.code);
     if (e.code === "REV_MDP_OBP_FDP_EDP" && e.hours) s += (Number(e.hours) || 0) * ptsOr("REV_MDP_TEACHING_HOURS", 1.5);
     return s;
   }
 
   function instScore(e) {
+    var o = decided(e); if (o != null) return o;
     var r = ruleByCode(e.code);
     if (!r) return 0;
     if (hasPanel(e)) return Number(e.ruled_points);             // Director/President panel value for this role
@@ -82,6 +86,26 @@
   /* Panel values (v2_panel_values) are never trusted from the saved entries: pages strip any
      ruled_points on load, then apply rows read from the panel table. A value only counts while
      the entry still carries the role it was set against (ruled_code). */
+  /* Review chain (v2_entry_decisions): the Director's decision is final; a Dean's denial counts 0
+     unless the Director accepts the entry. Applied from the decisions table on load, never trusted
+     from saved entries. Returns a number to use, or null to score the entry normally. */
+  function decided(e) {
+    var d = e && e._dec;
+    if (!d) return null;
+    if (d.entry_code && e.code && d.entry_code !== e.code) return null;   // entry changed since the decision
+    if (d.director_status === "modified" && d.director_points != null) return Number(d.director_points);
+    if (d.director_status === "accepted") return null;
+    if (d.dean_status === "denied") return 0;
+    return null;
+  }
+  function applyDecisions(state, rows) {
+    var byId = {};
+    (rows || []).forEach(function (r) { byId[r.entry_id] = r; });
+    ["teaching", "research", "revenue", "institution"].forEach(function (k) {
+      ((state && state[k]) || []).forEach(function (e) { delete e._dec; if (byId[e.id]) e._dec = byId[e.id]; });
+    });
+    return state;
+  }
   function hasPanel(e) { return e && e.ruled_points != null && e.ruled_code === e.code; }
   function applyPanel(state, rows) {
     var I = (state && state.institution) || [];
@@ -100,6 +124,7 @@
     (out.institution || []).forEach(function (e) {
       delete e.ruled_points; delete e.ruled_code; delete e.ruled_status; delete e.ruled_by; delete e.ruled_note;
     });
+    ["teaching", "research", "revenue", "institution"].forEach(function (k) { (out[k] || []).forEach(function (e) { delete e._dec; }); });
     return out;
   }
 
@@ -153,7 +178,7 @@
     init: init, pts: pts, ptsOr: ptsOr, ruleByCode: ruleByCode, rulesBy: rulesBy,
     isProvisional: isProvisional, authorShare: authorShare,
     teachScore: teachScore, resScore: resScore, revScore: revScore, instScore: instScore,
-    hasPanel: hasPanel, applyPanel: applyPanel, cleanEntries: cleanEntries,
+    hasPanel: hasPanel, applyPanel: applyPanel, cleanEntries: cleanEntries, applyDecisions: applyDecisions, decided: decided,
     compute: compute
   };
 })(window);

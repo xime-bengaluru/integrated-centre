@@ -105,6 +105,19 @@
   .statusbar.submitted{background:#e6f2ea;border:1px solid #cfe3d6;color:var(--good)}
   .statusbar.draft{background:var(--amber);border:1px solid var(--amberline);color:#6b5720}
   .statusbar.none{background:#eef1f4;border:1px solid #d7dce2;color:#3d4756}
+  .chainbar{margin:12px 0 4px;background:#fff;border:1px solid var(--line);border-left:4px solid #E91F27;padding:12px 14px;font-size:14px}
+  .chainbar .cb-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+  .chainbar .cb-help{margin-top:8px;font-size:13px;color:var(--muted)}
+  .chainbar .cb-ok{background:#e6f2ea;color:#0f6b4b;padding:8px 10px;border-radius:8px;margin-bottom:8px}
+  .chainbar .cb-ret{background:#fdf1e6;color:#8a4b12;padding:8px 10px;border-radius:8px;margin-bottom:8px}
+  .cbtn{font-size:14px;padding:7px 12px;border-radius:8px;border:none;background:#0D1F35;color:#fff;cursor:pointer;font-family:inherit}
+  .cbtn.ghost{background:#fff;color:#0D1F35;border:1px solid #0D1F35}
+  .decbtns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .db{font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid;background:#fff;cursor:pointer;font-family:inherit}
+  .db.acc{border-color:#0f7d5b;color:#0f7d5b}.db.den{border-color:#B3161D;color:#B3161D}.db.ret{border-color:#9c6a12;color:#9c6a12}.db.clr{border-color:#cdbf98;color:#5f6a7d}
+  .dec{font-size:13px;margin-top:6px;padding:5px 9px;border-radius:7px}
+  .dec-accepted{background:#e6f2ea;color:#0f6b4b}.dec-denied{background:#fbe9ea;color:#8f1d22}.dec-returned{background:#fdf1e6;color:#8a4b12}.dec-dir{background:#e8eef6;color:#1d3c66}
+  .chip.ch-ok{background:#d3ead9;color:#0f6b4b}.chip.ch-ret{background:#fdf1e6;color:#8a4b12}.chip.ch-sig{background:#e8eef6;color:#1d3c66}
   button.reopen{background:#fff;border:1px solid var(--bad);color:var(--bad);border-radius:9px;font-family:inherit;font-weight:600;font-size:14px;padding:9px 14px;cursor:pointer;width:100%;margin-top:12px}
   .rights{font-size:12.5px;color:var(--muted);margin-top:10px}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 20px;border-radius:10px;font-size:14px;box-shadow:var(--shadow);opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
@@ -207,11 +220,12 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const AY = "2026-27";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-let DEAN=null, RULES=[], FLOORS={}, GATES={}, ROSTER=[], CPS={}, FLAGS=[];
+let DEAN=null, RULES=[], FLOORS={}, GATES={}, ROSTER=[], CPS={}, FLAGS=[], RR={}, DECS=[], CRR=null;
 let GATE="interim", CURRENT=null, CSTATE=null, CSTATUS="draft", CSUB=null;
 const GATE_ORDER=["plan","interim","final"];
 const GATE_LABEL={ plan:"July plan", interim:"December interim", final:"April final" };
-const DOMAIN_RIGHTS={ academics:["teaching","institution"], research:["research","institution"], ep:["revenue","institution"] };
+const DOMAIN_RIGHTS={ academics:["teaching","institution"], research:["research","institution"], ep:["revenue","institution"], student_affairs:["institution"] };
+const ROLE_LABEL={ academics:"Academics", research:"Research", ep:"EP", student_affairs:"Student Affairs" };
 const DOMAINS=[["teaching","Teaching"],["research","Research and Publications"],["revenue","Revenue (MDP / OBP / Consulting / Grant)"],["institution","Institution Building"]];
 
 const $=s=>document.querySelector(s);
@@ -351,7 +365,7 @@ async function boot(email){
   }
   DEAN=dr;
   $("#whoName").textContent=DEAN.name;
-  $("#whoMeta").textContent="Dean, "+DEAN.roles.join(" and ")+" | "+DEAN.campus;
+  $("#whoMeta").textContent="Dean, "+DEAN.roles.map(r=>ROLE_LABEL[r]||r).join(" and ")+" | "+DEAN.campus;
   $("#campusTag").textContent=DEAN.campus+" · AY "+AY;
 
   const { data: rules } = await sb.from("scoring_rules").select("*").eq("academic_year",AY).neq("status","superseded");
@@ -376,6 +390,8 @@ async function loadCycle(){
   CPS={}; (cps||[]).forEach(c=>{ CPS[c.faculty_email+"|"+c.gate]=c; });
   const { data: fl } = await sb.from("v2_entry_flags").select("*").eq("academic_year",AY).is("retracted_at",null);
   FLAGS=fl||[];
+  const { data: rr } = await sb.from("v2_record_review").select("*").eq("academic_year",AY);
+  RR={}; (rr||[]).forEach(r=>{ RR[r.faculty_email+"|"+r.gate]=r; });
 }
 const flagsFor=(email,gate)=>FLAGS.filter(f=>f.faculty_email===email&&f.gate===gate);
 
@@ -393,6 +409,13 @@ document.querySelectorAll("#gatesel .g").forEach(g=>g.addEventListener("click", 
 }));
 
 /* ---------- ROSTER ---------- */
+function chainChip(r){
+  if(!r) return "";
+  if(r.director_status==="approved") return '<span class="chip ch-ok">approved</span>';
+  if(r.director_status==="returned_to_dean") return '<span class="chip ch-ret">back to Deans</span>';
+  const n=Object.keys(r.dean_signoffs||{}).length;
+  return n?'<span class="chip ch-sig">'+n+' sign-off'+(n>1?"s":"")+'</span>':'';
+}
 function renderRoster(){
   $("#rosterView").style.display="block"; $("#detailView").style.display="none"; CURRENT=null;
   const tb=$("#rosterBody"); tb.innerHTML="";
@@ -405,7 +428,7 @@ function renderRoster(){
     const tr=document.createElement("tr");
     tr.className="frow"; tr.dataset.email=f.email;
     tr.innerHTML='<td><span class="nm">'+esc(f.name)+'</span><br><span class="dg">'+esc(f.designation||"")+'</span></td>'+
-      '<td><span class="chip '+st+'">'+(st==="none"?"no record":st)+'</span>'+(nfl?'<span class="chip flags">'+nfl+' flag'+(nfl>1?"s":"")+'</span>':'')+'</td>'+
+      '<td><span class="chip '+st+'">'+(st==="none"?"no record":st)+'</span>'+(nfl?'<span class="chip flags">'+nfl+' flag'+(nfl>1?"s":"")+'</span>':'')+chainChip(RR[f.email+"|"+GATE])+'</td>'+
       '<td class="num" style="text-align:right">'+ov+'</td>'+
       '<td style="text-align:right;font-size:13px;color:var(--muted)">'+up+'</td>';
     tb.appendChild(tr);
@@ -445,17 +468,53 @@ async function openDetail(email){
     const { data: pv } = await sb.from("v2_panel_values").select("entry_id,rule_code,points,note,status,set_by,set_by_name").eq("faculty_email",email).eq("academic_year",AY).eq("gate",GATE).eq("status","final");
     XScore.applyPanel(CSTATE, pv||[]);
   }
+  await loadChain();
   renderDetail();
   $("#rosterView").style.display="none"; $("#detailView").style.display="block";
   window.scrollTo(0,0);
 }
 $("#backBtn").addEventListener("click", async ()=>{ await loadCycle(); renderRoster(); });
 
+async function loadChain(){
+  const { data: dc } = await sb.from("v2_entry_decisions").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE);
+  DECS=dc||[];
+  const { data: rr } = await sb.from("v2_record_review").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE).maybeSingle();
+  CRR=rr||null; RR[CURRENT+"|"+GATE]=CRR;
+  XScore.applyDecisions(CSTATE, DECS);
+}
+const decOf=id=>DECS.find(x=>x.entry_id===id)||null;
+const chainLocked=()=>!!(CRR && CRR.director_status==="approved");
+function decChips(e){
+  const d=decOf(e.id); if(!d) return "";
+  let h="";
+  if(d.dean_status){ const t={accepted:"accepted",denied:"denied",returned:"returned"}[d.dean_status];
+    h+='<div class="dec dec-'+d.dean_status+'"><b>Dean '+t+'</b> by '+esc(d.dean_by_name||d.dean_by)+(d.dean_reason?': '+esc(d.dean_reason):'')+'</div>'; }
+  if(d.director_status){ h+='<div class="dec dec-dir"><b>Director '+(d.director_status==="modified"?('set '+Number(d.director_points).toFixed(1)+' points'):'accepted')+'</b> by '+esc(d.director_by_name||d.director_by)+(d.director_reason?': '+esc(d.director_reason):'')+'</div>'; }
+  return h;
+}
+function chainBar(){
+  const mine=DEAN.roles;
+  const so=(CRR&&CRR.dean_signoffs)||{};
+  let h='<div class="chainbar">';
+  if(CRR && CRR.director_status==="approved") h+='<div class="cb-ok"><b>Approved by '+esc(CRR.director_by_name||CRR.director_by)+'</b> on '+fmtDate(CRR.director_at)+'. Final; no further changes.</div>';
+  else if(CRR && CRR.director_status==="returned_to_dean") h+='<div class="cb-ret"><b>Returned to the Deans by '+esc(CRR.director_by_name||CRR.director_by)+'</b> on '+fmtDate(CRR.director_at)+': '+esc(CRR.director_note||"")+'</div>';
+  if(CRR && CRR.faculty_return_note && CSTATUS!=="submitted") h+='<div class="cb-ret">Sent back to the faculty member by '+esc(CRR.returned_by_name||CRR.returned_by)+' on '+fmtDate(CRR.returned_at)+(CRR.faculty_return_note?': '+esc(CRR.faculty_return_note):'')+'</div>';
+  const all=Object.keys(so);
+  h+='<div class="cb-row"><span>Dean sign-off: '+(all.length?all.map(k=>esc(ROLE_LABEL[k]||k)+' ('+esc(so[k].name||so[k].by)+')').join(", "):'none yet')+'</span>';
+  if(!chainLocked() && CSTATUS==="submitted"){
+    mine.forEach(r=>{ if(!so[r]) h+='<button class="cbtn" data-signoff="'+r+'">Sign off '+esc(ROLE_LABEL[r]||r)+'</button>'; });
+    h+='<button class="cbtn ghost" id="sendBack">Send back to faculty</button>';
+  }
+  h+='</div><div class="cb-help">Accept or deny each entry in your areas, with a reason for a denial. Use Return on an entry the faculty member must fix, then Send back to faculty. Sign off when every entry in your areas is decided; the Director then makes the final decision.</div></div>';
+  return h;
+}
+
 function renderDetail(){
   const sb2=$("#detStatus");
   if(CSTATUS==="submitted") sb2.innerHTML='<div class="statusbar submitted">Submitted'+(CSUB?(' on '+fmtDate(CSUB)):'')+'. Frozen for the faculty member.</div>';
   else if(CSTATUS==="draft") sb2.innerHTML='<div class="statusbar draft">Draft in progress. The faculty member can still edit; entries below reflect the last save.</div>';
   else sb2.innerHTML='<div class="statusbar none">No '+ (GATE_LABEL[GATE]||GATE) +' checkpoint recorded yet.</div>';
+  if(CSTATUS!=="none") sb2.innerHTML+=chainBar();
 
   const rights=[...new Set(DEAN.roles.flatMap(r=>DOMAIN_RIGHTS[r]||[]))];
   const flags=flagsFor(CURRENT,GATE);
@@ -478,7 +537,13 @@ function renderDetail(){
       inner+='<div class="ventry"><div class="r1"><div><div class="lbl">'+esc(l)+'</div>'+(m?'<div class="meta">'+esc(m)+'</div>':'')+'</div>'+
         '<div><span class="score">'+SCORER[d](e).toFixed(1)+'</span>'+
         (canFlag?'<button class="flagbtn" data-flag-d="'+d+'" data-flag-id="'+esc(e.id||"")+'">flag invalid</button>':'')+
-        '</div></div>'+fh+'</div>';
+        '</div></div>'+decChips(e)+
+        ((canFlag && CSTATUS==="submitted" && !chainLocked() && e.id)?('<div class="decbtns">'+
+          '<button class="db acc" data-dec="accepted" data-dd="'+d+'" data-did="'+esc(e.id)+'">Accept</button>'+
+          '<button class="db den" data-dec="denied" data-dd="'+d+'" data-did="'+esc(e.id)+'">Deny</button>'+
+          '<button class="db ret" data-dec="returned" data-dd="'+d+'" data-did="'+esc(e.id)+'">Return</button>'+
+          (decOf(e.id)&&decOf(e.id).dean_status?'<button class="db clr" data-dec="" data-dd="'+d+'" data-did="'+esc(e.id)+'">Undo</button>':'')+
+          '</div>'):'')+fh+'</div>';
     });
     const orphans=flags.filter(x=>x.domain===d && (!x.entry_id || !list.some(e=>e.id===x.entry_id)));
     orphans.forEach(x=>{
@@ -513,10 +578,40 @@ function renderDetail(){
   }
   note.textContent=bits.join(" ");
 
-  $("#reopenBtn").style.display = CSTATUS==="submitted" ? "block" : "none";
+  $("#reopenBtn").style.display = "none";
   const rightsList=[...new Set(DEAN.roles.flatMap(r=>DOMAIN_RIGHTS[r]||[]))].join(", ");
-  $("#rightsNote").textContent="You can read everything and flag entries in: "+rightsList+".";
+  $("#rightsNote").textContent="You decide entries in: "+rightsList+". You can read everything else.";
 }
+
+/* ---------- DEAN DECISIONS ---------- */
+async function chainRefresh(msg){ await loadChain(); await loadCycle(); renderDetail(); if(msg) toast(msg); }
+document.addEventListener("click", async ev=>{
+  const b=ev.target.closest("[data-dec]");
+  if(b){
+    const st=b.dataset.dec||null; let reason=null;
+    if(st==="denied") reason=prompt("Reason for denying this entry (the faculty member and Director will see it):");
+    if(st==="returned") reason=prompt("What should the faculty member fix in this entry?");
+    if((st==="denied"||st==="returned") && (!reason||!reason.trim())) return;
+    b.disabled=true;
+    const { error } = await sb.rpc("v2_dean_decide",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_domain:b.dataset.dd, p_entry:b.dataset.did, p_status:st, p_reason:reason });
+    b.disabled=false;
+    if(error){ toast(error.message); return; }
+    await chainRefresh(st?("Entry "+st):"Decision cleared"); return;
+  }
+  const so=ev.target.closest("[data-signoff]");
+  if(so){
+    const { error } = await sb.rpc("v2_dean_signoff",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_role:so.dataset.signoff });
+    if(error){ toast(error.message); return; }
+    await chainRefresh("Signed off"); return;
+  }
+  if(ev.target.id==="sendBack"){
+    const note=prompt("Send this record back to the faculty member for correction. Note on what to fix (entries you marked Return are listed for them too):","");
+    if(note===null) return;
+    const { error } = await sb.rpc("v2_return_to_faculty",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_note:note });
+    if(error){ toast(error.message); return; }
+    CSTATUS="draft"; await chainRefresh("Sent back to the faculty member");
+  }
+});
 
 /* ---------- FLAG / RETRACT / REOPEN ---------- */
 document.addEventListener("click", async e=>{

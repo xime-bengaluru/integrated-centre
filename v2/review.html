@@ -104,6 +104,18 @@
   .panelbar button.ghost{background:none;border:1px solid #0D1F35;color:#0D1F35;font-weight:500}
   .chip.pdraft{background:#fbefd0;color:#7a5b12}
   .chip.pfinal{background:#d3ead9;color:#0f6b4b}
+  .chainbar{margin:12px 0 4px;background:#fff;border:1px solid var(--line);border-left:4px solid #E91F27;padding:12px 14px;font-size:14px}
+  .chainbar .cb-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+  .chainbar .cb-help{margin-top:6px;font-size:13px;color:var(--muted)}
+  .chainbar .cb-ok{background:#e6f2ea;color:#0f6b4b;padding:8px 10px;border-radius:8px;margin-bottom:8px}
+  .chainbar .cb-ret{background:#fdf1e6;color:#8a4b12;padding:8px 10px;border-radius:8px;margin-bottom:8px}
+  .cbtn{font-size:14px;padding:8px 14px;border-radius:8px;border:none;background:#0D1F35;color:#fff;cursor:pointer;font-family:inherit}
+  .cbtn.gold{background:#C9A84C;color:#0D1F35;font-weight:600}.cbtn.ghost{background:#fff;color:#0D1F35;border:1px solid #0D1F35}
+  .decbtns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .db{font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid;background:#fff;cursor:pointer;font-family:inherit}
+  .db.acc{border-color:#0f7d5b;color:#0f7d5b}.db.mod{border-color:#1d3c66;color:#1d3c66}.db.clr{border-color:#cdbf98;color:#5f6a7d}
+  .dec{font-size:13px;margin-top:6px;padding:5px 9px;border-radius:7px}
+  .dec-accepted{background:#e6f2ea;color:#0f6b4b}.dec-denied{background:#fbe9ea;color:#8f1d22}.dec-returned{background:#fdf1e6;color:#8a4b12}.dec-dir{background:#e8eef6;color:#1d3c66}
   .fbcard{background:#fff;border:1px solid var(--line);border-left:4px solid #E91F27;border-radius:0;padding:18px 20px;margin:18px 0}
   .fbcard h2{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--navy);margin:0 0 4px}
   .fbcard .sub{font-size:14px;color:var(--muted);margin-bottom:12px}
@@ -434,7 +446,9 @@ async function loadCycle(){
   const { data: pa } = await sb.from("v2_panel_values").select("*").eq("academic_year",AY);
   PANEL_ALL=pa||[];
 }
-let PANEL=[], PANEL_ALL=[], FB=null, CGOALS=null;
+let PANEL=[], PANEL_ALL=[], FB=null, CGOALS=null, DECS=[], CRR=null, CAMPUS_DEANS=[];
+const ROLE_LABEL={ academics:"Academics", research:"Research", ep:"EP", student_affairs:"Student Affairs" };
+const ROLE_DOMAINS={ academics:["teaching","institution"], research:["research","institution"], ep:["revenue","institution"], student_affairs:["institution"] };
 const panelFor=(email,gate)=>PANEL_ALL.filter(p=>p.faculty_email===email&&p.gate===gate);
 const reviewFor=(email,gate)=>REVIEWS.find(r=>r.faculty_email===email&&r.gate===gate);
 const flagsFor=(email,gate)=>FLAGS.filter(f=>f.faculty_email===email&&f.gate===gate);
@@ -510,6 +524,7 @@ async function openDetail(email){
   }
   await loadPanel();
   await loadFeedback();
+  await loadChain();
   renderDetail();
   $("#rosterView").style.display="none"; $("#detailView").style.display="block";
   window.scrollTo(0,0);
@@ -569,6 +584,51 @@ async function loadPanel(){
 const panelFinal=()=>PANEL.length>0 && PANEL.every(p=>p.status==="final");
 const panelDrafts=()=>PANEL.filter(p=>p.status==="draft").length;
 
+async function loadChain(){
+  const { data: dc } = await sb.from("v2_entry_decisions").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE);
+  DECS=dc||[];
+  const { data: rr } = await sb.from("v2_record_review").select("*").eq("faculty_email",CURRENT).eq("academic_year",AY).eq("gate",GATE).maybeSingle();
+  CRR=rr||null;
+  const { data: dl } = await sb.from("dean_registry").select("email,name,role,campus").eq("campus",DEAN.campus);
+  CAMPUS_DEANS=dl||[];
+  XScore.applyDecisions(CSTATE, DECS);
+}
+const decOf=id=>DECS.find(x=>x.entry_id===id)||null;
+const chainLocked=()=>!!(CRR && CRR.director_status==="approved");
+const isDirector=()=>!DEAN.isDean;
+const isOwn=()=>CURRENT && CURRENT.toLowerCase()===String(DEAN.email).toLowerCase();
+function decChips(e){
+  const d=decOf(e.id); if(!d) return "";
+  let h="";
+  if(d.dean_status) h+='<div class="dec dec-'+d.dean_status+'"><b>Dean '+d.dean_status+'</b> by '+esc(d.dean_by_name||d.dean_by)+(d.dean_reason?': '+esc(d.dean_reason):'')+'</div>';
+  if(d.director_status) h+='<div class="dec dec-dir"><b>Director '+(d.director_status==="modified"?('set '+Number(d.director_points).toFixed(1)+' points'):'accepted')+'</b> by '+esc(d.director_by_name||d.director_by)+(d.director_reason?': '+esc(d.director_reason):'')+'</div>';
+  return h;
+}
+function dirBtns(d,e){
+  if(!isDirector() || CSTATUS!=="submitted" || chainLocked() || !e.id || isOwn()) return "";
+  const dd=decOf(e.id);
+  return '<div class="decbtns"><button class="db acc" data-dir="accepted" data-dd="'+d+'" data-did="'+esc(e.id)+'">Accept</button>'+
+    '<button class="db mod" data-dir="modified" data-dd="'+d+'" data-did="'+esc(e.id)+'">Modify points</button>'+
+    (dd&&dd.director_status?'<button class="db clr" data-dir="" data-dd="'+d+'" data-did="'+esc(e.id)+'">Undo</button>':'')+'</div>';
+}
+function chainBarHtml(){
+  const so=(CRR&&CRR.dean_signoffs)||{};
+  const roles=[...new Set(CAMPUS_DEANS.map(x=>x.role))];
+  let h='<div class="chainbar">';
+  if(chainLocked()) h+='<div class="cb-ok"><b>Approved by '+esc(CRR.director_by_name||CRR.director_by)+'</b> on '+fmtDate(CRR.director_at)+'. These are the final points.</div>';
+  else if(CRR && CRR.director_status==="returned_to_dean") h+='<div class="cb-ret"><b>Returned to the Deans</b> on '+fmtDate(CRR.director_at)+': '+esc(CRR.director_note||"")+'</div>';
+  h+='<div class="cb-row"><span><b>Dean sign-off:</b> '+(roles.length?roles.map(r=>(so[r]?'\u2713 ':'\u25CB ')+esc(ROLE_LABEL[r]||r)+(so[r]?' ('+esc(so[r].name||so[r].by)+')':'')).join(" \u00B7 "):'no Deans for this campus')+'</span></div>';
+  const noDean=["teaching","research","revenue","institution"].filter(dm=>!CAMPUS_DEANS.some(x=>(ROLE_DOMAINS[x.role]||[]).indexOf(dm)>=0));
+  if(noDean.length) h+='<div class="cb-help">No Dean covers '+noDean.join(", ")+' on this campus: the Director decides those entries directly.</div>';
+  if(isDirector() && CSTATUS==="submitted" && !isOwn()){
+    h+='<div class="cb-row" style="margin-top:8px">'+(chainLocked()
+      ? '<button class="cbtn ghost" id="dirReopen">Reopen approval</button>'
+      : '<button class="cbtn gold" id="dirApprove">Approve final points</button><button class="cbtn ghost" id="dirReturn">Return to Deans</button>')+'</div>';
+  }
+  h+='</div>';
+  return h;
+}
+
 function panelRowHtml(e){
   if(!e.code) return "";
   if(CURRENT && DEAN && CURRENT.toLowerCase()===String(DEAN.email).toLowerCase()){
@@ -600,6 +660,7 @@ function renderDetail(){
   if(CSTATUS==="submitted") sb2.innerHTML='<div class="statusbar submitted">Submitted'+(CSUB?(' on '+fmtDate(CSUB)):'')+'. Frozen for the faculty member.</div>';
   else if(CSTATUS==="draft") sb2.innerHTML='<div class="statusbar draft">Draft in progress. The faculty member can still edit; entries below reflect the last save.</div>';
   else sb2.innerHTML='<div class="statusbar none">No '+ (GATE_LABEL[GATE]||GATE) +' checkpoint recorded yet.</div>';
+  if(CSTATUS!=="none") sb2.innerHTML+=chainBarHtml();
 
   const rights=[];
   const flags=flagsFor(CURRENT,GATE);
@@ -622,7 +683,7 @@ function renderDetail(){
       inner+='<div class="ventry"><div class="r1"><div><div class="lbl">'+esc(l)+'</div>'+(m?'<div class="meta">'+esc(m)+'</div>':'')+'</div>'+
         '<div><span class="score">'+SCORER[d](e).toFixed(1)+'</span>'+
         (canFlag?'<button class="flagbtn" data-flag-d="'+d+'" data-flag-id="'+esc(e.id||"")+'">flag invalid</button>':'')+
-        '</div></div>'+(d==="institution"?panelRowHtml(e):'')+fh+'</div>';
+        '</div></div>'+decChips(e)+dirBtns(d,e)+(d==="institution"?panelRowHtml(e):'')+fh+'</div>';
     });
     const orphans=flags.filter(x=>x.domain===d && (!x.entry_id || !list.some(e=>e.id===x.entry_id)));
     orphans.forEach(x=>{
@@ -680,6 +741,44 @@ function renderDetail(){
   if(DEAN.isDean){ $("#rightsNote").textContent="Dean view on the panel: you can save panel values on Institution Building roles as drafts. The Director, the President or Joy submits them. You cannot set values on your own record."; return; }
   $("#rightsNote").textContent="Director view: full record and dean flags. You can set panel values on Institution Building roles; faculty see them once submitted. Your review note is visible to deans, not to faculty.";
 }
+
+/* ---------- DIRECTOR DECISIONS ---------- */
+document.addEventListener("click", async ev=>{
+  const b=ev.target.closest("[data-dir]");
+  if(b){
+    const st=b.dataset.dir||null; let pts=null, reason=null;
+    if(st==="modified"){
+      const r=prompt("Points to grant for this entry (final):",""); if(r===null||r.trim()==="") return;
+      pts=Number(r); if(!(pts>=0)){ toast("Enter a number of 0 or more"); return; }
+      reason=prompt("Reason for this change (the faculty member and Deans will see it):",""); if(!reason||!reason.trim()) return;
+    }
+    const { error } = await sb.rpc("v2_director_decide",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_domain:b.dataset.dd, p_entry:b.dataset.did, p_status:st, p_points:pts, p_reason:reason });
+    if(error){ toast(error.message); return; }
+    await loadChain(); renderDetail(); toast(st?("Entry "+st):"Decision cleared"); return;
+  }
+  if(ev.target.id==="dirApprove"){
+    const so=(CRR&&CRR.dean_signoffs)||{}; const roles=[...new Set(CAMPUS_DEANS.map(x=>x.role))];
+    const missing=roles.filter(r=>!so[r]).map(r=>ROLE_LABEL[r]||r);
+    const f=ROSTER.find(x=>x.email===CURRENT)||{name:CURRENT};
+    if(!confirm((missing.length?("Not yet signed off by: "+missing.join(", ")+".\n\n"):"")+"Approve the final points for "+f.name+"? The record locks, and the faculty member sees the final figures.")) return;
+    const totals=compute(CSTATE);
+    const { error } = await sb.rpc("v2_director_approve",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_totals:totals, p_note:null });
+    if(error){ toast(error.message); return; }
+    await loadChain(); renderDetail(); toast("Approved"); return;
+  }
+  if(ev.target.id==="dirReturn"){
+    const note=prompt("Return this record to the Deans. What should they look at again?",""); if(!note||!note.trim()) return;
+    const { error } = await sb.rpc("v2_director_return_to_dean",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_note:note });
+    if(error){ toast(error.message); return; }
+    await loadChain(); renderDetail(); toast("Returned to the Deans"); return;
+  }
+  if(ev.target.id==="dirReopen"){
+    const why=prompt("Reopen the approval to make a change. Reason (for the record):",""); if(!why||!why.trim()) return;
+    const { error } = await sb.rpc("v2_director_reopen",{ p_email:CURRENT, p_year:AY, p_gate:GATE, p_reason:why });
+    if(error){ toast(error.message); return; }
+    await loadChain(); renderDetail(); toast("Approval reopened");
+  }
+});
 
 /* ---------- FEEDBACK TO FACULTY ---------- */
 document.addEventListener("click", async e=>{
