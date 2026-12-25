@@ -154,10 +154,10 @@
     const c=$("#campus").value, t=$("#term").value, hist=$("#history").checked;
     return ROWS.filter(r=>(hist||(r.is_current&&!r.withdrawn_at))&&(!c||r.campus===c)&&(!t||String(r.term)===t));
   }
-  const POS=["PO1","PO2","PO3","PO4","PO5","PO6","PO7"];
+  const POS=["PO1","PO2","PO3","PO4","PO5","PO6","PO7"]; const PO_TARGET=1.8; const CO_TARGET=2.0;
   function poValue(r,po){ const x=r.po_attainment&&r.po_attainment[po]; const v=x&&x.value; return (v===""||v==null||isNaN(Number(v)))?null:Number(v); }
   function poAverages(list){ return POS.map(po=>{ const vals=list.map(r=>poValue(r,po)).filter(v=>v!=null); return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null; }); }
-  function poCells(avgs){ return avgs.map(v=>`<td class="n po">${v==null?'<span style="color:var(--muted)">N/M</span>':num(v)}</td>`).join(""); }
+  function poCells(avgs){ return avgs.map(v=>`<td class="n po"${v!=null&&v<PO_TARGET?' style="color:#8A1C1C;font-weight:600"':''}>${v==null?'<span style="color:var(--muted)">N/M</span>':num(v)}</td>`).join(""); }
   function renderPivot(){
     const c=$("#campus").value, t=$("#term").value;
     const elig=ROWS.filter(r=>r.is_current&&!r.withdrawn_at&&r.aggregation_eligible&&(!c||r.campus===c)&&(!t||String(r.term)===t));
@@ -169,7 +169,7 @@
     $("#pivot").innerHTML=`<table class="ledger"><thead><tr><th>Campus</th><th>Programme</th><th class="n">Term</th><th>Course</th><th>Section</th>${COS.map(co=>`<th class="n po">${co}</th>`).join("")}<th class="n">CO avg</th><th class="n">COs met</th><th class="n">Needing support</th></tr></thead><tbody>
       ${sorted.map(r=>`<tr><td>${h(r.campus)}</td><td>${h(r.programme)} ${h(r.batch||"")}</td><td class="n">${h(r.term)}</td><td><b>${h(r.course_name)}</b></td><td>${h(r.class_section)}</td>${COS.map(co=>cell(r.co_attainment&&r.co_attainment[co])).join("")}<td class="big">${num(r.avg_co)}<small>of 3</small></td><td class="n">${r.co_met_count??""} / ${r.co_count??""}</td><td class="n">${r.students_needing_support??""} / ${r.student_count??""}</td></tr>`).join("")}
       </tbody></table>
-      <p class="note">Course outcomes are specific to each course, so they are shown per course and never averaged across courses. A value in red is below the target of 2.0.</p>`;
+      <p class="note">Course outcomes are specific to each course, so they are shown per course and never averaged across courses. A value in red is below the CO target of 2.0. PO status throughout is judged at the institutional target of 1.80 (IQAC, December 2026).</p>`;
     renderBatch(elig);
   }
   function renderBatch(elig){
@@ -183,7 +183,7 @@
         const total=`<tr style="background:var(--paper);font-weight:600"><td>${h(g.campus)}</td><td>${h(g.programme)}</td><td>${h(g.batch)}</td><td class="n">All (${terms.length} of 6)</td><td class="n">${g.rows.length}</td>${poCells(poAverages(g.rows))}<td class="big">${num(avg(g.rows))}<small>of 3</small></td></tr>`;
         return termRows+total; }).join("")}
       </tbody></table>
-      <p class="note">Each PO column is the average across the courses in that row that map to the PO; N/M means none does. Term rows are diagnostic. The batch row is the programme figure, and it is final only when all six terms are in.</p>`;
+      <p class="note">Each PO column is the average across the courses in that row that map to the PO; N/M means none does. Red is below the institutional PO target of 1.80. Term rows are diagnostic. The batch row is the programme figure, and it is final only when all six terms are in.</p>`;
   }
   function renderSubs(){
     const rows=visibleRows();
