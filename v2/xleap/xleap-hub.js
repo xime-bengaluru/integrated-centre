@@ -1,4 +1,4 @@
-/* xleap-hub.js  v1.1  11 Sep 2026
+/* xleap-hub.js  v1.4  29 Dec 2026
    X-Hub adapter for XLEAP (Madhu Kumar PS, XLEAP v2.0 Aug 2026).
    Loads after the XLEAP page script and overrides five behaviours by name.
    Madhu's calculation engine is not touched. To adopt a new XLEAP release,
@@ -10,6 +10,8 @@
      3. Persistence          : markChanged() also saves to xl_workspace (localStorage kept as cache)
      4. Submit               : exportExecutiveSummaryCSV() submits to xl_submission; CSV stays as a copy
      5. Course master        : "Load from X-Hub" on the setup tab reads xl_course_master and xl_po_set
+     6. Marks tools (v1.4)   : block paste from Excel into the 2.19 single marksheet, and the
+                               Clear marks / Paste panel buttons restored to the marks toolbar
 */
 (function () {
   "use strict";
@@ -17,13 +19,106 @@
   const HUB_URL = "https://qcufrukhfcmyfvwwoqjo.supabase.co";
   const HUB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdWZydWtoZmNteWZ2d3dvcWpvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUxMjI0MTEsImV4cCI6MjA5MDY5ODQxMX0.sswZ6e-mCvHznWmu8p7fm0AbRrlaRfM0jvpA2ppNlWI";
   const AY_DEFAULT = "2026-27";
-  const ADAPTER_VERSION = "hub-1.1";
+  const ADAPTER_VERSION = "hub-1.4";
+  const HUB_HOME = "https://centre.xime.org/v2/xleap/";
+  const ADAPTER_URL = HUB_HOME + "xleap-hub.js";
+  const OFFLINE = location.protocol === "file:" || !/\.xime\.org$/.test(location.hostname);
   const CAMPUS_TO_TOOL = { Bengaluru: "Bangalore", Kochi: "Kochi", Chennai: "Chennai" };
+
+  /* ---------- 6. Marks tools: paste a block from Excel; Clear marks back on the toolbar (2.19 layout) ---------- */
+  function hubToast(msg, ms) { try { toast(msg, ms || 5000); } catch (e) { console.log(msg); } }
+  function parseBlock(text) {
+    return String(text || "").replace(/\r/g, "").split("\n").filter((r) => r.trim() !== "")
+      .map((r) => (r.indexOf("\t") >= 0 ? r.split("\t") : r.split(",")).map((c) => c.trim()));
+  }
+  function isNumLike(v) { return v !== "" && Number.isFinite(Number(v)); }
+  function gridPaste(ev) {
+    const target = ev.target;
+    if (!(target instanceof HTMLInputElement) || !target.dataset || !target.dataset.aid) return;
+    const table = target.closest("#uxMarksTable");
+    if (!table) return;
+    const text = (ev.clipboardData || window.clipboardData).getData("text");
+    if (!text || !/[\t\n,]/.test(text.trim())) return;      // a single value pastes the normal way
+    ev.preventDefault();
+    let rows = parseBlock(text);
+    if (!rows.length) return;
+    const trs = Array.from(table.querySelectorAll("tbody tr")).filter((tr) => tr.querySelector("input[data-aid]"));
+    const inputsOf = (tr) => Array.from(tr.querySelectorAll("input[data-aid]"));
+    const startTr = target.closest("tr");
+    const r0 = trs.indexOf(startTr), c0 = inputsOf(startTr).indexOf(target);
+    if (r0 < 0 || c0 < 0) return;
+    // If the first pasted column is roll numbers, key the rows by roll number and drop that column
+    const sidOf = (tr) => (tr.querySelector("input[data-aid]") || {}).dataset.sid || "";
+    const bySid = new Map(trs.map((tr) => [String(sidOf(tr)).trim().toLowerCase(), tr]));
+    const idHits = rows.filter((r) => bySid.has(String(r[0] || "").toLowerCase())).length;
+    const keyed = rows.length >= 2 && idHits >= Math.ceil(rows.length / 2);
+    // Drop a header row (no numbers in it)
+    if (rows.length > 1 && !rows[0].slice(keyed ? 1 : 0).some(isNumLike)) rows = rows.slice(1);
+    let filled = 0, skipped = 0, missing = 0;
+    const realMarkChanged = window.markChanged;          // recalculate once at the end, not once per cell
+    window.markChanged = function () {};
+    try {
+    rows.forEach((cells, i) => {
+      let tr;
+      if (keyed) { tr = bySid.get(String(cells[0] || "").toLowerCase()); cells = cells.slice(1); if (!tr) { missing++; return; } }
+      else { tr = trs[r0 + i]; if (!tr) { missing++; return; } }
+      const inputs = inputsOf(tr);
+      cells.forEach((v, j) => {
+        const inp = inputs[c0 + j];
+        if (!inp) { if (v !== "") missing++; return; }
+        if (v === "") return;                         // blank in Excel leaves the cell as it is
+        if (!isNumLike(v)) { skipped++; return; }
+        inp.value = v; uxEditMark(inp); filled++;
+      });
+    });
+    } finally { window.markChanged = realMarkChanged; }
+    if (filled) realMarkChanged(`${filled} marks pasted`);
+    const bits = [`${filled} mark${filled === 1 ? "" : "s"} pasted`];
+    if (keyed) bits.push("rows matched by roll number");
+    if (skipped) bits.push(`${skipped} non-numeric value${skipped === 1 ? "" : "s"} skipped`);
+    if (missing) bits.push(`${missing} value${missing === 1 ? "" : "s"} fell outside the grid`);
+    hubToast(bits.join(" · ") + ". Check the totals column.", 7000);
+    if (typeof renderActive === "function" && filled) { const y = window.scrollY; renderActive(); window.scrollTo(0, y); }
+  }
+  function marksToolbar() {
+    const tools = document.querySelector(".ux-marks-tools");
+    if (!tools || tools.querySelector(".hub-marks-actions")) return;
+    const view = document.querySelector("#uxMarksTable") ? "sheet" : document.querySelector("select[onchange*='chooseMarksAssessment']") ? "component" : "other";
+    if (view === "other") return;
+    const src = document.querySelector("#uxUploadAssessment") || document.querySelector("select[onchange*='chooseMarksAssessment']");
+    const list = src ? Array.from(src.options).map((o) => ({ id: o.value, name: o.textContent }))
+      : ((window.state && Array.isArray(state.assessments)) ? state.assessments : []);
+    const cur = (typeof activeAssessment !== "undefined") ? activeAssessment : null;
+    const opts = list.map((a) => `<option value="${a.id}" ${a.id === cur ? "selected" : ""}>${a.name}</option>`).join("");
+    if (!opts) return;
+    const box = document.createElement("div");
+    box.className = "hub-marks-actions";
+    box.style.cssText = "display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;width:100%;margin-top:8px;padding:10px 12px;border:1px dashed #C9A84C;border-radius:8px;background:#FAF8F3;font-size:15px";
+    const hint = view === "sheet"
+      ? `<span style="flex:1;min-width:260px"><b>Paste from Excel:</b> copy a block of marks (with or without the Roll No column), click the first cell it belongs in, press <b>Ctrl+V</b>. It fills across and down.</span>`
+      : `<span style="flex:1;min-width:260px"><b>Bulk entry:</b> <button type="button" class="btn light small" onclick="setPasteOpen(true)">Open paste panel</button> to paste a whole table for this assessment.</span>`;
+    box.innerHTML = hint +
+      `<label style="display:flex;gap:6px;align-items:center">Clear <select id="hubClearAssessment" style="font-size:15px">${opts}</select></label>` +
+      `<button type="button" class="btn light small" onclick="clearAssessmentMarks(document.getElementById('hubClearAssessment').value)">Clear selected marks</button>` +
+      `<button type="button" class="btn light small" onclick="clearAllAssessmentMarks()">Clear all marks</button>`;
+    tools.appendChild(box);
+    // and open the collapsed panel Madhu left at the foot of the sheet, so nothing is hidden
+    document.querySelectorAll("details.ux-details > summary").forEach((sm) => { if (/clear marks/i.test(sm.textContent)) sm.parentElement.open = true; });
+  }
+  function installMarksTools() {
+    document.addEventListener("paste", gridPaste, true);
+    const _ra0 = window.renderActive;
+    if (typeof _ra0 === "function") window.renderActive = function () { const r = _ra0.apply(this, arguments); try { marksToolbar(); } catch (e) { console.warn("xleap-hub marks toolbar", e); } return r; };
+    try { marksToolbar(); } catch (e) {}
+  }
+  installMarksTools();
 
   if (!window.supabase || !window.supabase.createClient) {
     console.error("xleap-hub: supabase-js not loaded");
     return;
   }
+
+  if (OFFLINE) { offlineMode(); return; }
   const sb = window.supabase.createClient(HUB_URL, HUB_ANON);
 
   let ME = null;            // {email, full_name, campus, subject_area, designation, can_review}
@@ -50,6 +145,8 @@
   #hubOverlay .btn-g{display:inline-flex;align-items:center;gap:10px;background:#0D1F35;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-size:15px;font-weight:600;cursor:pointer}
   #hubOverlay .btn-g:hover{background:#1A3352}
   #hubOverlay .btn-o{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#0D1F35;border:1px solid #C9A84C;border-radius:8px;padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer}
+  #hubOverlay .btn-x{display:inline-flex;align-items:center;background:#fff;color:#8A1C1C;border:1px solid #D8D2C5;border-radius:8px;padding:9px 12px;font-size:13px;cursor:pointer}
+  #hubOverlay .btn-x:hover{border-color:#C8102E}
   #hubOverlay .err{color:#C8102E;font-size:14px;margin-top:12px}
   #hubOverlay table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 18px}
   #hubOverlay th{text-align:left;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#5A6B82;padding:8px 6px;border-bottom:1px solid #D8D2C5}
@@ -115,7 +212,7 @@
         <td>${h(r.term || "")}</td><td>${h(r.class_section || "")}</td>
         <td>${fmtDate(r.last_saved_at)} ${fmtTime(r.last_saved_at)}</td>
         <td>${r.current_version ? `<span class="pill ok">Submitted v${r.current_version}</span>` : `<span class="pill">Draft</span>`}</td>
-        <td><button class="btn-o" data-open="${h(r.workspace_id)}">Open</button></td></tr>`).join("")}
+        <td style="white-space:nowrap"><button class="btn-o" data-open="${h(r.workspace_id)}">Open</button> <button class="btn-x" data-del="${h(r.workspace_id)}" data-name="${h(r.course_name || "this record")}" data-sub="${r.current_version ? 1 : 0}" title="Delete this draft from X-Hub">Delete</button></td></tr>`).join("")}
       </tbody></table>` : `<p>No records yet on X-Hub. Start your first course record below.</p>`;
     overlay(`
       <div class="eyebrow">X-Hub &middot; AY ${h(AY_DEFAULT)}</div>
@@ -123,10 +220,22 @@
       <p>You are signed in. One record per course and class. Open a record to continue, or start a new one.</p>
       ${list}
       <button class="btn-g" id="hubNew">Start a new course record</button>
-      <div class="who"><span>Signed in as <b>${h(ME.full_name)}</b> &middot; ${h(ME.campus || "")}</span><a href="#" id="hubOut">Sign out</a></div>`);
+      <div class="who"><span>Signed in as <b>${h(ME.full_name)}</b> &middot; ${h(ME.campus || "")}</span><span>${ME.can_review ? '<a href="review.html" style="margin-right:16px">Institutional record</a>' : ''}<a href="#" id="hubOut">Sign out</a></span></div>`);
     $("#hubNew").onclick = () => startNewRecord();
     $("#hubOut").onclick = async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
     document.querySelectorAll("[data-open]").forEach((b) => { b.onclick = () => openRecord(b.getAttribute("data-open"), rows); });
+    document.querySelectorAll("[data-del]").forEach((b) => { b.onclick = () => deleteRecord(b.getAttribute("data-del"), b.getAttribute("data-name"), b.getAttribute("data-sub") === "1"); });
+  }
+
+  async function deleteRecord(id, name, submitted) {
+    const msg = submitted
+      ? `Delete the working record for ${name}? The submitted institutional record on X-Hub stays; only your working copy is removed.`
+      : `Delete the draft for ${name} from X-Hub? This cannot be undone.`;
+    if (!window.confirm(msg)) return;
+    const { error } = await sb.from("xl_workspace").delete().eq("workspace_id", id);
+    if (error) { toast("Could not delete: " + error.message, 6000); return; }
+    if (WS_ID === id) { WS_ID = null; WS_KEY = null; }
+    showPicker();
   }
 
   /* ---------- record open / new ---------- */
@@ -184,7 +293,7 @@
     const host = $(".status.clean-status") || $(".toolbar");
     if (!host) return;
     if (!bar) { bar = document.createElement("div"); bar.id = "hubBar"; host.parentNode.insertBefore(bar, host); }
-    bar.innerHTML = `<span class="dot"></span><span><b>${h(ME.full_name)}</b> &middot; ${h(ME.campus || "")}</span><a id="hubRecords">My records</a><a id="hubSignOut">Sign out</a>`;
+    bar.innerHTML = `<span class="dot"></span><span><b>${h(ME.full_name)}</b> &middot; ${h(ME.campus || "")}</span><a id="hubRecords">My records</a>${ME.can_review ? '<a href="review.html">Institutional record</a>' : ''}<a id="hubSignOut">Sign out</a>`;
     $("#hubRecords").onclick = () => showPicker();
     $("#hubSignOut").onclick = async () => { await flushHubSave(); await sb.auth.signOut(); location.reload(); };
   }
@@ -206,13 +315,14 @@
     if (!ME) return;
     if (hubSaving) { hubQueued = true; return; }
     hubSaving = true;
+    ensureIdentity();
     const key = currentRecordKey();
     const status = document.getElementById("saveStatus");
     try {
       const { data, error } = await sb.rpc("xl_workspace_save", { p_record_key: key, p_state: state, p_meta: currentMeta(), p_tool_version: (state.meta && state.meta.toolVersion) || "2.0 " + ADAPTER_VERSION });
       if (error) throw error;
-      if (WS_ID && WS_KEY && WS_KEY !== key && data !== WS_ID) {
-        await sb.from("xl_workspace").delete().eq("workspace_id", WS_ID);
+      if (WS_KEY && WS_KEY !== key) {
+        await sb.from("xl_workspace").delete().eq("faculty_email", ME.email).eq("record_key", WS_KEY);
       }
       WS_ID = data; WS_KEY = key;
       if (status) status.textContent = "Saved to X-Hub " + fmtTime(Date.now());
@@ -233,21 +343,35 @@
   };
   const _renderActive = window.renderActive;
   window.renderActive = function () {
+    if (ME) ensureIdentity();
     _renderActive.apply(this, arguments);
     if (ME) { lockIdentityFields(); patchRouting(); injectMasterPanel(); }
   };
+  // Returns true when identity had to be repaired (after Clear Contents / New, Open Project, imports)
+  function ensureIdentity() {
+    if (!ME || !state) return false;
+    state.meta = state.meta || {}; state.aol = state.aol || {};
+    const wantName = ME.full_name, wantCampus = CAMPUS_TO_TOOL[ME.campus] || ME.campus;
+    let fixed = false;
+    if (state.meta.facultyName !== wantName) { state.meta.facultyName = wantName; fixed = true; }
+    if (wantCampus && state.aol.campus !== wantCampus) { state.aol.campus = wantCampus; fixed = true; }
+    if (!state.aol.academicYear) { state.aol.academicYear = AY_DEFAULT; fixed = true; }
+    if (fixed) { try { results = calculateAll(); } catch (e) {} scheduleHubSave(); }
+    return fixed;
+  }
   window.addEventListener("beforeunload", () => { if (hubTimer) { navigator.sendBeacon && hubSave(); } });
 
   /* ---------- submit ---------- */
   const _exportCSV = window.exportExecutiveSummaryCSV;
   window.downloadExecutiveSummaryCSV = _exportCSV;
   window.exportExecutiveSummaryCSV = async function () {
+    if (ensureIdentity()) { results = calculateAll(); renderActive(); }
     const ready = institutionalExecutiveSummaryReadiness();
     if (!ready.ok) { focusFirstMandatoryIssue("Submit to X-Hub"); return; }
     const rec = executiveSummaryRecord();
     try {
       await flushHubSave();
-      const { data, error } = await sb.rpc("xl_submit", { p_workspace_id: WS_ID, p_record: rec });
+      const { data, error } = await sb.rpc("xl_submit", { p_workspace_id: WS_ID, p_record: rec, p_columns: Object.keys(rec) });
       if (error) throw error;
       const v = data && data[0] ? data[0].version : "?";
       const eligible = rec.InstitutionalAggregationEligible === "YES";
@@ -324,6 +448,42 @@
     markChanged("Loaded approved syllabus from X-Hub");
     toast(`Loaded ${parsed.cos.length} COs and ${Object.keys(parsed.coPo).length ? "the approved CO-PO mapping" : "no mapping"} for ${m.course_name} from X-Hub.`, 7000);
   }
+
+  /* ---------- offline copy (opened from a file or elsewhere) ---------- */
+  function offlineMode() {
+    const bar = document.createElement("div");
+    bar.id = "hubOffline";
+    bar.style.cssText = "position:sticky;top:0;z-index:9998;background:#FBF1D9;color:#0D1F35;border-bottom:2px solid #C9A84C;padding:12px 18px;font:15px/1.5 'DM Sans',Arial,sans-serif";
+    bar.innerHTML = `<b>Offline copy of XLEAP.</b> Work here is <b>not saved to X-Hub</b> and cannot be submitted. To submit, open <a href="${HUB_HOME}" style="color:#8A6F2A;font-weight:600">centre.xime.org/v2/xleap</a>, sign in with your XIME Google account, and use <b>Open Project File</b> to bring this work across.`;
+    document.body.insertBefore(bar, document.body.firstChild);
+    const fix = () => {
+      const card = document.querySelector(".output-route-xhub");
+      if (card && !card.dataset.offline) {
+        card.dataset.offline = "1";
+        const t = card.querySelector("h3"); if (t) t.textContent = "X-HUB \u00B7 SUBMIT FROM THE LIVE PAGE";
+        const pp = card.querySelector("p"); if (pp) pp.innerHTML = `This is an offline copy. Submission to X-Hub happens only at <b>centre.xime.org/v2/xleap</b>. Save Project here, then open that page and use Open Project File.`;
+        const b = card.querySelector("button.primary"); if (b) { b.textContent = "Open the live XLEAP"; b.onclick = (e) => { e.preventDefault(); window.open(HUB_HOME, "_blank"); }; }
+      }
+    };
+    const _ra = window.renderActive; window.renderActive = function () { _ra.apply(this, arguments); fix(); }; fix();
+  }
+
+  /* ---------- Save Project: the downloaded copy carries the adapter by absolute URL and none of the hub chrome ---------- */
+  const _downloadCurrentHTML = window.downloadCurrentHTML;
+  window.downloadCurrentHTML = async function () {
+    const tag = document.querySelector('script[src$="xleap-hub.js"]');
+    const hubBits = ["#hubOverlay", "#hubBar", "#hubMasterPanel", "#hubOffline"].map((q) => document.querySelector(q)).filter(Boolean);
+    const parked = hubBits.map((el) => ({ el, parent: el.parentNode, next: el.nextSibling }));
+    const oldSrc = tag ? tag.getAttribute("src") : null;
+    try {
+      if (tag) tag.setAttribute("src", ADAPTER_URL);
+      parked.forEach((p) => p.el.remove());
+      return await _downloadCurrentHTML.apply(this, arguments);
+    } finally {
+      if (tag && oldSrc) tag.setAttribute("src", oldSrc);
+      parked.forEach((p) => p.parent.insertBefore(p.el, p.next));
+    }
+  };
 
   /* ---------- boot ---------- */
   async function boot(session) {
